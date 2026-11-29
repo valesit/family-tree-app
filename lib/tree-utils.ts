@@ -486,6 +486,15 @@ export function flattenTree(tree: TreeNode | null): PersonFlat[] {
       // children of ancestor households as actual family members, not orphans
       // or children of the origin person.
       for (const otherChild of parent.collateralChildren ?? []) {
+        // Count a collateral child only for their explicitly recorded parent(s).
+        // In particular, do not count a wife's child as Grandpa's child unless
+        // Grandpa has his own PARENT_CHILD relationship with that person.
+        for (const parentId of otherChild.parentIds ?? []) {
+          const recordedParent = byId.get(parentId);
+          if (recordedParent && !recordedParent.childIds.includes(otherChild.id)) {
+            recordedParent.childIds.push(otherChild.id);
+          }
+        }
         walk(otherChild, generation, otherChild.parentIds ?? []);
       }
     }
