@@ -169,7 +169,7 @@ test('compact primary marriage groups both recorded parents and keeps controls o
 test('other connection and export modes retain independent spouse cards and normal connectors', () => {
   const source = fs.readFileSync('components/tree/TreeNode.tsx', 'utf8');
   assert.match(source, /!exportMode && ancestryMode === 'primary'/);
-  assert.match(source, /\} : compactMarriageView \? \(/);
+  assert.match(source, /\) : compactMarriageView \? \(/);
   assert.match(source, /<span className="text-\[11px\] font-semibold">Spouses<\/span>/);
   assert.match(source, /<ExplicitAncestorConnector/);
   assert.match(source, /<MissingAncestors person=\{person\}/);
