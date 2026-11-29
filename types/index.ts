@@ -95,6 +95,8 @@ export interface TreeNode {
   disconnectedBranches?: TreeNode[];
   /** Parent branches missing from the root-down descendant tree (not a replacement for children). */
   parents?: TreeNode[];
+  /** Other recorded children of this ancestor or their spouses, excluding the direct root path. */
+  collateralChildren?: TreeNode[];
   spouse?: TreeNode;  // Legacy single spouse (for backward compatibility)
   spouses?: SpouseNode[];  // Multiple spouses support
   attributes?: {
