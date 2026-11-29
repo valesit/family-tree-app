@@ -31,29 +31,16 @@ interface FamilyTreeProps {
   onExploreFamilyBranches?: (personId: string) => void;
 }
 
-/** Open two generations by default, except broad multi-marriage roots. */
-function collectDefaultExpandedIds(
-  node: TreeNodeType | null,
-  ancestryMode: AncestryDisplayMode = 'all'
-): Set<string> {
+/** Open first two generations by default (depth 0–1 nodes with children). */
+function collectDefaultExpandedIds(node: TreeNodeType | null): Set<string> {
   const ids = new Set<string>();
   if (!node) return ids;
-
-  const initialRootId = node.id;
-  const groupedRoot = ancestryMode === 'primary' &&
-    (node.spouses?.length ?? (node.spouse ? 1 : 0)) > 1 &&
-    Boolean(node.children?.length);
 
   function walk(n: TreeNodeType, depth: number) {
     if (n.children && n.children.length > 0 && depth < 2) {
       ids.add(n.id);
-      // Show marriage groups, but let visitors expand each descendant's
-      // generations deliberately. The prior 2-generation default made a
-      // wide collection of grandchildren too small to read.
-      if (!(groupedRoot && n.id === initialRootId)) {
-        for (const c of n.children) {
-          walk(c, depth + 1);
-        }
+      for (const c of n.children) {
+        walk(c, depth + 1);
       }
     }
   }
@@ -141,8 +128,8 @@ function FamilyTreeInner({
     initialFitDoneRef.current = false;
     userAdjustedViewRef.current = false;
     viewModeRef.current = 'readable';
-    setExpandedNodes(collectDefaultExpandedIds(data, ancestryMode));
-  }, [data, ancestryMode]);
+    setExpandedNodes(collectDefaultExpandedIds(data));
+  }, [data]);
 
   /** Show the whole family on demand; it may be small at this scale. */
   const handleFit = useCallback(() => {
