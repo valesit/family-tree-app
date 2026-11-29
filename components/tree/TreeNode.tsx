@@ -382,7 +382,7 @@ export function TreeNode({
   const allSpouses = node.spouses || (node.spouse ? [node.spouse] : []);
   const hasMultipleSpouses = allSpouses.length > 1;
   const compactMarriageView = !exportMode && ancestryMode === 'primary' &&
-    Boolean(onExploreFamilyBranches) && hasMultipleSpouses && Boolean(node.lineageChild);
+    Boolean(onExploreFamilyBranches) && hasMultipleSpouses;
   const collateralChildren = node.collateralChildren ?? [];
   // A couple of newly added siblings should be visible immediately. Large
   // extended branches stay compact until the visitor chooses to expand them.
