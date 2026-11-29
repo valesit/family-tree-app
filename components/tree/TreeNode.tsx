@@ -274,7 +274,14 @@ function MissingAncestors({
   // than drawing the same two people twice as separate ancestor cards.
   const parentIds = new Set(person.parents.map((parent) => parent.id));
   const representedAsSpouse = new Set<string>();
-  const visibleParents = person.parents.filter((parent) => {
+  // When both recorded parents are married to one another, use the parent
+  // with the fuller marriage history as the household anchor. This keeps
+  // Grandpa's three marriages accessible even if 3rd Wife is returned first.
+  const parentCandidates = [...person.parents].sort((first, second) =>
+    (second.spouses?.length ?? (second.spouse ? 1 : 0)) -
+    (first.spouses?.length ?? (first.spouse ? 1 : 0))
+  );
+  const visibleParents = parentCandidates.filter((parent) => {
     if (representedAsSpouse.has(parent.id)) return false;
     for (const spouse of parent.spouses ?? (parent.spouse ? [parent.spouse] : [])) {
       if (parentIds.has(spouse.id)) representedAsSpouse.add(spouse.id);
