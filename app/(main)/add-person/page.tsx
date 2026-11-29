@@ -199,6 +199,9 @@ function AddPersonContent() {
   useEffect(() => {
     setSecondParentId('');
     setSecondParentSearch('');
+    // Avoid saving a stale Step 2 selection when the relationship or
+    // the person selected in Step 1 changes.
+    setExistingPerson(null);
   }, [relationshipMode, selectedPersonId]);
 
   const handleLink = async () => {
