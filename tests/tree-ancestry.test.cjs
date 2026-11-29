@@ -106,7 +106,7 @@ test('two children of Grandpa and 1st Wife appear alongside Richard’s ancestor
   assert.equal(grandpa.parents[0].id, 'greatpa');
   assert.equal(grandpa.spouses[0].id, 'firstWife');
   assert.deepEqual(
-    grandpa.collateralChildren.map(child => child.id).sort(),
+    [...grandpa.collateralChildren.map(child => child.id)].sort(),
     ['childA', 'childB']
   );
   assert.equal(grandpa.collateralChildren[0].children[0].id, 'grandchild',
@@ -119,7 +119,7 @@ test('two children of Grandpa and 1st Wife appear alongside Richard’s ancestor
     [...directory.find(p => p.id === 'childA').parentNames].sort(),
     ['Grandpa Sithole', '1st Wife Sithole'].sort()
   );
-  assert.deepEqual(directory.find(p => p.id === 'richard').parentNames, ['Grandpa Sithole'],
+  assert.deepEqual([...directory.find(p => p.id === 'richard').parentNames], ['Grandpa Sithole'],
     'marriage to 1st Wife does not make her Richard’s parent');
   assert.equal(directory.find(p => p.id === 'grandpa').childCount, 3,
     'Grandpa has Richard and the two children recorded for him');
@@ -143,7 +143,7 @@ test('a child linked to 1st Wife only remains visible without assuming Grandpa i
   assert.equal(tree.parents[0].collateralChildren[0].id, 'stepChild');
   assert.deepEqual([...tree.parents[0].collateralChildren[0].parentIds], ['firstWife']);
   const directory = flattenTree(tree);
-  assert.deepEqual(directory.find(p=>p.id==='stepChild').parentNames, ['1st Wife Sithole']);
+  assert.deepEqual([...directory.find(p=>p.id==='stepChild').parentNames], ['1st Wife Sithole']);
   assert.equal(directory.find(p=>p.id==='grandpa').childCount, 1);
   assert.equal(directory.find(p=>p.id==='firstWife').childCount, 1);
 });
@@ -165,7 +165,7 @@ test('collateral children appear once regardless of selected root and are not di
   );
   assert.equal(richardTree.disconnectedBranches,undefined);
   assert.deepEqual(
-    richardTree.parents[0].collateralChildren.map(child => child.id).sort(),
+    [...richardTree.parents[0].collateralChildren.map(child => child.id)].sort(),
     ['first','second']
   );
   assert.deepEqual([...collectTreeNodeIds(richardTree)].sort(), people.map(p=>p.id).sort());
@@ -173,7 +173,7 @@ test('collateral children appear once regardless of selected root and are not di
   const grandpaTree = buildCollaborativeFamilyTree('grandpa',people,relationships);
   assert.equal(grandpaTree.collateralChildren,undefined,
     'normal descendant traversal already includes the children and should not duplicate them');
-  assert.deepEqual(grandpaTree.children.map(child => child.id).sort(),
+  assert.deepEqual([...grandpaTree.children.map(child => child.id)].sort(),
     ['first','richard','second']);
 });
 
