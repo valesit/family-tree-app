@@ -97,6 +97,8 @@ export interface TreeNode {
   parents?: TreeNode[];
   /** Other recorded children of this ancestor or their spouses, excluding the direct root path. */
   collateralChildren?: TreeNode[];
+  /** Read-only metadata identifying the child leading toward the selected tree origin. */
+  lineageChild?: { id: string; name: string; parentIds: string[] };
   spouse?: TreeNode;  // Legacy single spouse (for backward compatibility)
   spouses?: SpouseNode[];  // Multiple spouses support
   attributes?: {
