@@ -16,6 +16,7 @@ export function collectTreeNodeIds(tree: TreeNode | null): Set<string> {
     addNode(n.spouse);
     n.parents?.forEach((p) => addNode(p));
     n.children?.forEach((c) => addNode(c));
+    n.collateralChildren?.forEach((c) => addNode(c));
     n.disconnectedBranches?.forEach((branch) => addNode(branch));
   };
 
@@ -480,6 +481,13 @@ export function flattenTree(tree: TreeNode | null): PersonFlat[] {
       }
 
       indexMissingParents(parent, generation - 1, new Set([...path, parent.id]));
+
+      // The selected origin may be a younger descendant. Index the other
+      // children of ancestor households as actual family members, not orphans
+      // or children of the origin person.
+      for (const otherChild of parent.collateralChildren ?? []) {
+        walk(otherChild, generation, otherChild.parentIds ?? []);
+      }
     }
   };
 
