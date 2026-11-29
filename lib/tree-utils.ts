@@ -505,14 +505,15 @@ export function flattenTree(tree: TreeNode | null): PersonFlat[] {
     }
 
     const children = n.children ?? [];
-    // Both parents for a child are this person and (at most) the first spouse.
-    const coParentId = allSpouses[0]?.id;
     for (const c of children) {
-      const childParents = coParentId ? [n.id, coParentId] : [n.id];
-      if (!me.childIds.includes(c.id)) me.childIds.push(c.id);
-      if (coParentId) {
-        const sp = byId.get(coParentId);
-        if (sp && !sp.childIds.includes(c.id)) sp.childIds.push(c.id);
+      // Children may be rendered under a couple for layout, but their actual
+      // parent(s) are exactly the recorded links. Never append a spouse as an
+      // assumed co-parent. Legacy trees without parentIds retain only their
+      // explicitly traversed parent, not that person's partner.
+      const childParents = c.parentIds ?? [n.id];
+      for (const parentId of childParents) {
+        const parent = byId.get(parentId);
+        if (parent && !parent.childIds.includes(c.id)) parent.childIds.push(c.id);
       }
       walk(c, generation + 1, childParents);
     }
