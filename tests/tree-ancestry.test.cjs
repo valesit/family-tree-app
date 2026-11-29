@@ -78,6 +78,114 @@ test('Richard and Mercy retain independent ancestry after adding grandparents', 
 });
 
 
+
+test('two children of Grandpa and 1st Wife appear alongside Richard’s ancestor branch', () => {
+  const people = [
+    person('richard', 'Richard'), person('mercy', 'Mercy'),
+    person('grandpa', 'Grandpa'), person('firstWife', '1st Wife'),
+    person('childA', 'First Child'), person('childB', 'Second Child'),
+    person('grandchild', 'Grandchild'), person('greatpa', 'Great Pa'),
+  ];
+  const relationships = [
+    spouse('richard', 'mercy'),
+    parent('greatpa', 'grandpa'),
+    parent('grandpa', 'richard'),
+    spouse('grandpa', 'firstWife'),
+    parent('grandpa', 'childA'),
+    parent('firstWife', 'childA'),
+    parent('grandpa', 'childB'),
+    parent('firstWife', 'childB'),
+    parent('childA', 'grandchild'),
+  ];
+
+  const tree = buildCollaborativeFamilyTree('richard', people, relationships);
+  assert.equal(tree.id, 'richard');
+  assert.equal(tree.children, undefined, 'collateral children must not be rendered as Richard’s children');
+  const grandpa = tree.parents[0];
+  assert.equal(grandpa.id, 'grandpa');
+  assert.equal(grandpa.parents[0].id, 'greatpa');
+  assert.equal(grandpa.spouses[0].id, 'firstWife');
+  assert.deepEqual(
+    [...grandpa.collateralChildren.map(child => child.id)].sort(),
+    ['childA', 'childB']
+  );
+  assert.equal(grandpa.collateralChildren[0].children[0].id, 'grandchild',
+    'grandchildren in collateral branches remain reachable');
+  assert.deepEqual([...collectTreeNodeIds(tree)].sort(), people.map(p => p.id).sort());
+
+  const directory = flattenTree(tree);
+  assert.equal(directory.length, people.length);
+  assert.deepEqual(
+    [...directory.find(p => p.id === 'childA').parentNames].sort(),
+    ['Grandpa Sithole', '1st Wife Sithole'].sort()
+  );
+  assert.deepEqual([...directory.find(p => p.id === 'richard').parentNames], ['Grandpa Sithole'],
+    'marriage to 1st Wife does not make her Richard’s parent');
+  assert.equal(directory.find(p => p.id === 'grandpa').childCount, 3,
+    'Grandpa has Richard and the two children recorded for him');
+  assert.equal(directory.find(p => p.id === 'firstWife').childCount, 2,
+    '1st Wife is only counted as mother of her two explicitly linked children');
+  assert.equal(directory.find(p => p.id === 'childA').childCount, 1);
+});
+
+test('a child linked to 1st Wife only remains visible without assuming Grandpa is their father', () => {
+  const people = [
+    person('richard', 'Richard'), person('grandpa', 'Grandpa'),
+    person('firstWife', '1st Wife'), person('stepChild', 'Wifes Child'),
+  ];
+  const relationships = [
+    parent('grandpa', 'richard'),
+    spouse('grandpa', 'firstWife'),
+    parent('firstWife', 'stepChild'),
+  ];
+  const tree = buildCollaborativeFamilyTree('richard', people, relationships);
+  assert.equal(tree.parents[0].collateralChildren.length, 1);
+  assert.equal(tree.parents[0].collateralChildren[0].id, 'stepChild');
+  assert.deepEqual([...tree.parents[0].collateralChildren[0].parentIds], ['firstWife']);
+  const directory = flattenTree(tree);
+  assert.deepEqual([...directory.find(p=>p.id==='stepChild').parentNames], ['1st Wife Sithole']);
+  assert.equal(directory.find(p=>p.id==='grandpa').childCount, 1);
+  assert.equal(directory.find(p=>p.id==='firstWife').childCount, 1);
+});
+
+test('collateral children appear once regardless of selected root and are not disconnected', () => {
+  const people = [
+    person('richard','Richard'),person('grandpa','Grandpa'),
+    person('wife','First Wife'),person('first','First Child'),
+    person('second','Second Child'),
+  ];
+  const relationships = [
+    parent('grandpa','richard'),spouse('grandpa','wife'),
+    parent('wife','first'),parent('grandpa','first'),
+    parent('wife','second'),parent('grandpa','second'),
+  ];
+
+  const richardTree = buildFamilyTreeWithDisconnectedBranches(
+    'richard', people, relationships, relationships, [], 'both'
+  );
+  assert.equal(richardTree.disconnectedBranches,undefined);
+  assert.deepEqual(
+    [...richardTree.parents[0].collateralChildren.map(child => child.id)].sort(),
+    ['first','second']
+  );
+  assert.deepEqual([...collectTreeNodeIds(richardTree)].sort(), people.map(p=>p.id).sort());
+
+  const grandpaTree = buildCollaborativeFamilyTree('grandpa',people,relationships);
+  assert.equal(grandpaTree.collateralChildren,undefined,
+    'normal descendant traversal already includes the children and should not duplicate them');
+  assert.deepEqual([...grandpaTree.children.map(child => child.id)].sort(),
+    ['first','richard','second']);
+});
+
+test('other ancestor-household children are visible on canvas and disclose actual parentage', () => {
+  const source = fs.readFileSync('components/tree/TreeNode.tsx','utf8');
+  assert.match(source,/Other children in this family branch/);
+  assert.match(source,/collateralChildren\.map\(\(child\)/);
+  assert.match(source,/child\.parentIds\?\.includes\(parent\.id\)/);
+  assert.match(source,/Marriage does not automatically establish parentage/);
+  assert.match(source,/Recorded parent/);
+});
+
 test('Grandpa Sithole displays a newly linked spouse without inventing a parent', () => {
   const people = [
     person('richard', 'Richard'), person('mercy', 'Mercy'),

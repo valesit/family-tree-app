@@ -16,6 +16,7 @@ export function collectTreeNodeIds(tree: TreeNode | null): Set<string> {
     addNode(n.spouse);
     n.parents?.forEach((p) => addNode(p));
     n.children?.forEach((c) => addNode(c));
+    n.collateralChildren?.forEach((c) => addNode(c));
     n.disconnectedBranches?.forEach((branch) => addNode(branch));
   };
 
@@ -480,6 +481,22 @@ export function flattenTree(tree: TreeNode | null): PersonFlat[] {
       }
 
       indexMissingParents(parent, generation - 1, new Set([...path, parent.id]));
+
+      // The selected origin may be a younger descendant. Index the other
+      // children of ancestor households as actual family members, not orphans
+      // or children of the origin person.
+      for (const otherChild of parent.collateralChildren ?? []) {
+        // Count a collateral child only for their explicitly recorded parent(s).
+        // In particular, do not count a wife's child as Grandpa's child unless
+        // Grandpa has his own PARENT_CHILD relationship with that person.
+        for (const parentId of otherChild.parentIds ?? []) {
+          const recordedParent = byId.get(parentId);
+          if (recordedParent && !recordedParent.childIds.includes(otherChild.id)) {
+            recordedParent.childIds.push(otherChild.id);
+          }
+        }
+        walk(otherChild, generation, otherChild.parentIds ?? []);
+      }
     }
   };
 

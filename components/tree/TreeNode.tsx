@@ -325,6 +325,7 @@ export function TreeNode({
 }: TreeNodeProps) {
   const treeView = useTreeViewOptional();
   const [branchMenuFor, setBranchMenuFor] = useState<string | null>(null);
+  const [collateralOpen, setCollateralOpen] = useState<boolean | null>(null);
 
   const exportLevelOk = typeof maxLevels !== 'number' || level + 1 < maxLevels;
   const hasChildren = Boolean(node.children?.length) && (!exportMode || exportLevelOk);
@@ -370,6 +371,11 @@ export function TreeNode({
   const effectiveSetRoot = onSetRoot ?? defaultSetRoot;
   const allSpouses = node.spouses || (node.spouse ? [node.spouse] : []);
   const hasMultipleSpouses = allSpouses.length > 1;
+  const collateralChildren = node.collateralChildren ?? [];
+  // A couple of newly added siblings should be visible immediately. Large
+  // extended branches stay compact until the visitor chooses to expand them.
+  const showCollateralChildren = exportMode ||
+    (collateralOpen ?? (collateralChildren.length <= 3));
 
   const maleSpouseIndex = node.gender === 'MALE'
     ? -1
@@ -680,6 +686,73 @@ export function TreeNode({
           </div>
         ))}
       </div>
+
+      {collateralChildren.length > 0 && (
+        <div className="mt-4 flex min-w-[235px] max-w-[min(90vw,960px)] flex-col items-center rounded-xl border border-dashed border-[#bad7ca] bg-[#f8fcfa] px-3 py-3 shadow-sm">
+          {!exportMode && (
+            <button
+              type="button"
+              onClick={(event) => {
+                event.stopPropagation();
+                setCollateralOpen((current) => !(current ?? (collateralChildren.length <= 3)));
+              }}
+              aria-expanded={showCollateralChildren}
+              aria-controls={`other-children-${node.id}`}
+              className="flex min-h-9 items-center gap-2 rounded-lg px-2 text-xs font-semibold text-[#14564f] transition hover:bg-[#e7f3ef] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#14635b]"
+            >
+              <Users className="h-4 w-4" aria-hidden />
+              Other children in this family branch ({collateralChildren.length})
+              {showCollateralChildren
+                ? <ChevronDown className="h-4 w-4" aria-hidden />
+                : <ChevronRight className="h-4 w-4" aria-hidden />}
+            </button>
+          )}
+          {showCollateralChildren && (
+            <div id={`other-children-${node.id}`} className="mt-2 flex w-full flex-col gap-3">
+              <p className="text-center text-[11px] leading-5 text-[#52615c]">
+                These children are linked to a recorded parent in this household.
+                Marriage does not automatically establish parentage.
+              </p>
+              <div className="flex flex-wrap items-start justify-center gap-5">
+                {collateralChildren.map((child) => {
+                  const recordedParents = [node, ...allSpouses].filter((parent) =>
+                    child.parentIds?.includes(parent.id)
+                  );
+                  return (
+                    <div key={child.id} className="flex flex-col items-center gap-2">
+                      <TreeNode
+                        node={child}
+                        onNodeClick={onNodeClick}
+                        onAddChild={onAddChild}
+                        onAddSpouse={onAddSpouse}
+                        onAddParent={onAddParent}
+                        onSetRoot={effectiveSetRoot}
+                        rootPersonId={effectiveRootPersonId}
+                        onViewBirthFamily={onViewBirthFamily}
+                        ancestryMode={ancestryMode}
+                        primaryCoupleId={primaryCoupleId}
+                        onOpenSpouseAncestry={onOpenSpouseAncestry}
+                        expandedNodes={expandedNodes}
+                        toggleExpanded={toggleExpanded}
+                        level={level + 1}
+                        readOnly={readOnly}
+                        exportMode={exportMode}
+                        exportFields={exportFields}
+                        maxLevels={maxLevels}
+                      />
+                      <p className="max-w-[250px] text-center text-[11px] leading-4 text-[#52615c]">
+                        {recordedParents.length > 0
+                          ? `Recorded parent${recordedParents.length > 1 ? 's' : ''}: ${recordedParents.map((parent) => parent.name).join(', ')}`
+                          : 'Parent relationship recorded elsewhere'}
+                      </p>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       {hasChildren && (
         <div className="flex flex-col items-center">
