@@ -174,3 +174,37 @@ test('other connection and export modes retain independent spouse cards and norm
   assert.match(source, /<ExplicitAncestorConnector/);
   assert.match(source, /<MissingAncestors person=\{person\}/);
 });
+
+
+test('main Primary Family tree groups Grandpa descendants by recorded marriage, not one sibling row', () => {
+  const treeNode = fs.readFileSync('components/tree/TreeNode.tsx', 'utf8');
+  const familyTree = fs.readFileSync('components/tree/FamilyTree.tsx', 'utf8');
+
+  assert.match(treeNode, /const groupedDescendantsView = !exportMode && ancestryMode === 'primary'/);
+  assert.match(treeNode, /getFamilyBranchGroups\(indexFamilyTree\(node\), node\.id/);
+  assert.match(treeNode, /\{groupedDescendantsView \? \(/);
+  assert.match(treeNode, /familyGroups\.units\.map\(\(unit, index\) =>/);
+  assert.match(treeNode, /unit\.children\.length > 0/);
+  assert.match(treeNode, /renderMarriageChildren\(visibleJointChildren\)/);
+  assert.match(treeNode, /Children linked to \{unit\.spouse\.firstName\} only/);
+  assert.match(treeNode, /familyGroups\.otherChildren\.length > 0/);
+  assert.match(treeNode, /Other recorded children of \{node\.firstName\}/);
+  assert.match(treeNode, /onExploreFamilyBranches\?\.\(node\.id\)/);
+  assert.match(treeNode, /: isExpanded && \(\s*<div className="flex items-start">/,
+    'All Connections and single-spouse view retain the established renderer');
+
+  assert.match(familyTree, /groupedRoot = ancestryMode === 'primary'/);
+  assert.match(familyTree, /if \(!\(groupedRoot && n\.id === node\.id\)\)/);
+});
+
+test('individual marriage groups can collapse independently and limit visible children', () => {
+  const source = fs.readFileSync('components/tree/TreeNode.tsx', 'utf8');
+  assert.match(source, /collapsedMarriageIds, setCollapsedMarriageIds/);
+  assert.match(source, /showAllMarriageChildrenIds, setShowAllMarriageChildrenIds/);
+  assert.match(source, /toggleMarriageGroup\(unit\.id\)/);
+  assert.match(source, /toggleMarriageChildren\(unit\.id\)/);
+  assert.match(source, /unit\.children\.slice\(0, 2\)/);
+  assert.match(source, /showAll \? unit\.spouseOnlyChildren/);
+  assert.match(source, /aria-expanded=\{!collapsed\}/);
+  assert.match(source, /aria-label=\{\`\$\{node\.firstName\} and \$\{unit\.spouse\.name\}/);
+});
