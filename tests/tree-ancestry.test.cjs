@@ -156,6 +156,77 @@ test('an ancestor retains multiple recorded spouse marriages', () => {
   assert.equal(tree.parents[0].spouses[1].marriageOrder, 2);
 });
 
+
+test('marrying Grandpa does not make his new spouse Richard’s parent', () => {
+  const persons = [
+    person('grandpa', 'Grandpa'), person('grandma', 'Grandma'),
+    person('richard', 'Richard'), person('mercy', 'Mercy'),
+  ];
+  const onlyMarriage = [
+    parent('grandpa', 'richard'),
+    spouse('grandpa', 'grandma'),
+    spouse('richard', 'mercy'),
+  ];
+
+  // Ancestor view: marriage stays visible, but Richard has one explicit parent.
+  const ancestorTree = buildCollaborativeFamilyTree('richard', persons, onlyMarriage);
+  assert.deepEqual([...ancestorTree.parentIds], ['grandpa']);
+  assert.equal(ancestorTree.parents.length, 1);
+  assert.equal(ancestorTree.parents[0].id, 'grandpa');
+  assert.equal(ancestorTree.parents[0].spouses[0].id, 'grandma');
+  assert.deepEqual([...ancestorTree.parents[0].spouses[0].parentIds], []);
+
+  // Descendant view: placing a child under the household must not add a parent.
+  const descendantTree = buildCollaborativeFamilyTree('grandpa', persons, onlyMarriage);
+  assert.deepEqual([...descendantTree.children[0].parentIds], ['grandpa']);
+  const before = flattenTree(descendantTree);
+  assert.deepEqual([...before.find(p => p.id === 'richard').parentNames], ['Grandpa Sithole']);
+  assert.equal(before.find(p => p.id === 'grandma').childCount, 0);
+});
+
+test('a contributor can explicitly link Grandpa’s spouse to Richard later', () => {
+  const persons = [
+    person('grandpa', 'Grandpa'), person('grandma', 'Grandma'),
+    person('richard', 'Richard'),
+  ];
+  const relationships = [
+    parent('grandpa', 'richard'),
+    spouse('grandpa', 'grandma'),
+    parent('grandma', 'richard'), // recorded later through Link existing person
+  ];
+
+  const ancestorTree = buildCollaborativeFamilyTree('richard', persons, relationships);
+  assert.deepEqual([...ancestorTree.parentIds].sort(), ['grandma', 'grandpa'].sort());
+  assert.deepEqual([...ancestorTree.parents.map(p => p.id)], ['grandpa', 'grandma']);
+  assert.equal(ancestorTree.parents[0].spouses[0].id, 'grandma');
+
+  const descendantTree = buildCollaborativeFamilyTree('grandpa', persons, relationships);
+  assert.deepEqual([...descendantTree.children[0].parentIds].sort(), ['grandma', 'grandpa'].sort());
+  const after = flattenTree(descendantTree);
+  assert.deepEqual(
+    [...after.find(p => p.id === 'richard').parentNames].sort(),
+    ['Grandma Sithole', 'Grandpa Sithole'].sort()
+  );
+  assert.equal(after.find(p => p.id === 'grandma').childCount, 1,
+    'the co-parent gets child credit only after the explicit parent link is added');
+});
+
+test('ancestor connectors follow explicit parents, and the editor supports linking existing people', () => {
+  const render = fs.readFileSync('components/tree/TreeNode.tsx', 'utf8');
+  const editor = fs.readFileSync('app/(main)/add-person/page.tsx', 'utf8');
+  const page = fs.readFileSync('app/(main)/tree/page.tsx', 'utf8');
+
+  assert.match(render, /function ExplicitAncestorConnector/);
+  assert.match(render, /parentIds=\{visualAnchor\.parents\.map\(\(parent\) => parent\.id\)\}/);
+  assert.match(render, /parentIds=\{person\.parents\.map\(\(parent\) => parent\.id\)\}/);
+  assert.match(render, /label="Add or link parent"/);
+  assert.match(render, /label="Add or link child"/);
+  assert.match(page, /router\.push\(`\/add-person\?childId=\$\{childId\}`\)/);
+  assert.match(editor, /id: 'existing', title: 'Link existing person'/);
+  assert.match(editor, /type: 'PARENT_CHILD' as const, person1Id: existingPerson\.id, person2Id: selectedPersonId/);
+  assert.match(editor, /Marriage does not automatically make a spouse the child/);
+});
+
 test('a newly added parent never replaces the other spouse ancestry', () => {
   const people = [person('richard','Richard'), person('mercy','Mercy'),
     person('richardParent','Richards Father'),person('mercyParent','Mercys Father')];
