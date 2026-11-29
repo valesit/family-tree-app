@@ -6,7 +6,7 @@ const source = fs.readFileSync('app/(main)/add-person/page.tsx', 'utf8');
 
 test('link-existing form explains that the child must be selected in Step 2', () => {
   assert.match(source, /Select the existing \$\{existingPersonRole\}/);
-  assert.match(source, /Select the \$\{existingPersonRole\} you want to link from the list below/);
+  assert.match(source, /Select the \{existingPersonRole\} you want to link from the list below/);
   assert.match(source, /Link an existing \$\{existingPersonRole\}/);
   assert.match(source, /Search for an existing \{existingPersonRole\}/);
   assert.match(source, /Selected \$\{existingPersonRole\} to link/);
