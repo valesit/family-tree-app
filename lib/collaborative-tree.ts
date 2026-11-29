@@ -20,6 +20,20 @@ export function buildCollaborativeFamilyTree(
   const personMap = new Map(persons.map((person) => [person.id, person]));
   const visited = new Set<string>();
 
+  // Parentage is a separate explicit relationship. Never derive it from
+  // SPOUSE, including when a household's children are shown together.
+  const parentsByChild = new Map<string, Set<string>>();
+  for (const relationship of relationships) {
+    if (
+      relationship.type !== 'PARENT_CHILD' ||
+      !relationship.parentId ||
+      !relationship.childId
+    ) continue;
+    const parents = parentsByChild.get(relationship.childId) ?? new Set<string>();
+    parents.add(relationship.parentId);
+    parentsByChild.set(relationship.childId, parents);
+  }
+
   const spouseRelationsFor = (personId: string) =>
     relationships
       .filter(
@@ -49,6 +63,7 @@ export function buildCollaborativeFamilyTree(
       profileImage: person.profileImage?.url,
       isLiving: person.isLiving,
       isVerified: person.isVerified ?? true,
+      parentIds: Array.from(parentsByChild.get(person.id) ?? []),
       marriageDate: relationship.startDate?.toISOString(),
       divorceDate: relationship.endDate?.toISOString(),
       marriageOrder,
@@ -85,6 +100,7 @@ export function buildCollaborativeFamilyTree(
       profileImage: person.profileImage?.url,
       isLiving: person.isLiving,
       isVerified: person.isVerified ?? true,
+      parentIds: Array.from(parentsByChild.get(person.id) ?? []),
       attributes: {
         birthYear: person.birthDate
           ? new Date(person.birthDate).getFullYear().toString()
@@ -172,18 +188,6 @@ export function buildCollaborativeFamilyTree(
   }
   collectDisplayed(tree);
 
-  const parentsByChild = new Map<string, Set<string>>();
-  for (const relationship of relationships) {
-    if (
-      relationship.type !== 'PARENT_CHILD' ||
-      !relationship.parentId ||
-      !relationship.childId
-    ) continue;
-    const parents = parentsByChild.get(relationship.childId) ?? new Set<string>();
-    parents.add(relationship.parentId);
-    parentsByChild.set(relationship.childId, parents);
-  }
-
   function ancestorNode(person: PersonWithRelations): TreeNode {
     // Ancestors must carry their real spouse relationships too. The ordinary
     // descendant builder already does this; omitting them here left a spouse
@@ -209,6 +213,7 @@ export function buildCollaborativeFamilyTree(
       profileImage: person.profileImage?.url,
       isLiving: person.isLiving,
       isVerified: person.isVerified ?? true,
+      parentIds: Array.from(parentsByChild.get(person.id) ?? []),
       ...(spouseNodes.length > 0 ? {
         spouse: spouseNodes[0],
         spouses: spouseNodes,
