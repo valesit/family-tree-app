@@ -196,11 +196,33 @@ function ExplicitAncestorConnector({
       const targetX = (childRect.left - wrapperRect.left + childRect.width / 2) / scaleX;
       const targetY = (childRect.top - wrapperRect.top) / scaleY;
       resizeObserver.observe(child);
-      const next: AncestorLine[] = key.split('|').flatMap((parentId) => {
+      const recordedParentIds = key.split('|').filter(Boolean);
+      const drawnCouples = new Set<HTMLElement>();
+      const next: AncestorLine[] = recordedParentIds.flatMap((parentId) => {
         const parent = findCard(parentId);
         if (!parent) return [];
         resizeObserver.observe(parent);
-        const parentRect = parent.getBoundingClientRect();
+
+        // Both cards can be visually grouped as one marriage. Only attach
+        // the child's line to that group's base when BOTH people have
+        // explicit parent-child links to this child. Marriage alone never
+        // qualifies somebody to be a parent or draws a shared lineage line.
+        const couple = parent.closest<HTMLElement>('[data-primary-couple]');
+        const recordedParentsInCouple = couple
+          ? recordedParentIds.filter((id) => {
+              const other = findCard(id);
+              return other?.closest('[data-primary-couple]') === couple;
+            })
+          : [];
+        const useCoupleConnector = Boolean(couple && recordedParentsInCouple.length >= 2);
+        if (couple && useCoupleConnector) {
+          if (drawnCouples.has(couple)) return [];
+          drawnCouples.add(couple);
+          resizeObserver.observe(couple);
+        }
+
+        const source = useCoupleConnector ? couple! : parent;
+        const parentRect = source.getBoundingClientRect();
         const startX = (parentRect.left - wrapperRect.left + parentRect.width / 2) / scaleX;
         const startY = (parentRect.bottom - wrapperRect.top) / scaleY;
         if (startY >= targetY) return [];
@@ -656,7 +678,7 @@ export function TreeNode({
 
   return (
     <div className="group/tree flex flex-col items-center">
-      <div className="flex items-end gap-4">
+      {compactMarriageView ? (
         <div className="relative flex flex-col items-center">
           {visualAnchor.parents?.length && !(
             !exportMode && onOpenSpouseAncestry &&
@@ -668,53 +690,105 @@ export function TreeNode({
             />
           )}
           {ancestryFor(visualAnchor)}
-          <PersonCard person={visualAnchor} />
-        </div>
 
-        {compactPartners.map(({ person, spouseCard, marriageOrder }, index) => (
-          <div key={person.id} className="flex items-end">
-            <div className="mb-[49px] flex items-center" aria-label="Spouse relationship">
-              <span className="h-px w-6 bg-[#c99b43]" aria-hidden />
-              <span className="mx-2 flex items-center gap-1.5 rounded-full border border-[#e4ca91] bg-[#fff8e8] px-2.5 py-1 text-[#651a1a]">
-                <Heart className="h-3.5 w-3.5" fill="currentColor" aria-hidden="true" />
-                <span className="text-[11px] font-semibold">Spouses</span>
-                {hasMultipleSpouses && <span className="sr-only">Marriage {index + 1}</span>}
-              </span>
-              <span className="h-px w-6 bg-[#c99b43]" aria-hidden />
-            </div>
-            <div className="relative flex flex-col items-center">
-              {person.parents?.length && !(
-                !exportMode && onOpenSpouseAncestry &&
-                shouldCollapseSpouseAncestors(person, node.id, primaryCoupleId, ancestryMode)
-              ) && (
-                <ExplicitAncestorConnector
-                  childId={person.id}
-                  parentIds={person.parents.map((parent) => parent.id)}
-                />
-              )}
-              {ancestryFor(person)}
-              <PersonCard
-                person={person}
-                spouse={spouseCard}
-                marriageOrder={marriageOrder}
-                totalSpouses={allSpouses.length}
-              />
+          <div
+            data-primary-couple="true"
+            role="group"
+            aria-label={`Family of ${visualAnchor.name}: the marriage on the selected family line`}
+            className="relative z-10 mt-12 rounded-2xl border border-[#c7dcd1] bg-[#f9fcfa] px-4 py-4 shadow-[0_8px_25px_-20px_rgba(20,86,79,0.5)]"
+          >
+            <button
+              type="button"
+              data-clickable="true"
+              onClick={(event) => {
+                event.stopPropagation();
+                onExploreFamilyBranches?.(node.id);
+              }}
+              className="absolute -top-11 right-0 inline-flex min-h-9 items-center gap-2 whitespace-nowrap rounded-lg border border-[#b4d3c5] bg-[#e7f3ef] px-3 py-1.5 text-xs font-semibold text-[#14564f] transition hover:border-[#14635b] hover:bg-[#d8eee2] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#14635b]"
+              aria-label={`Explore all ${allSpouses.length} family branches of ${node.firstName}`}
+            >
+              <GitBranch className="h-4 w-4" aria-hidden />
+              Explore all {allSpouses.length} family branches
+              <ChevronRight className="h-4 w-4" aria-hidden />
+            </button>
+
+            <div className="flex items-center gap-3">
+              <PersonCard person={visualAnchor} />
+              {compactPartners.map(({ person, spouseCard, marriageOrder }, index) => (
+                <div key={person.id} className="flex items-center gap-3">
+                  <div className="flex items-center" aria-label={`Marriage ${marriageOrder ?? index + 1}`}>
+                    <span className="h-px w-4 bg-[#c99b43]" aria-hidden />
+                    <span className="mx-1.5 flex items-center gap-1.5 whitespace-nowrap rounded-full border border-[#e4ca91] bg-[#fff8e8] px-2.5 py-1 text-[11px] font-semibold text-[#651a1a]">
+                      <Heart className="h-3.5 w-3.5" fill="currentColor" aria-hidden />
+                      {marriageOrder === 1 ? '1st' : marriageOrder === 2 ? '2nd' : marriageOrder === 3 ? '3rd' : `${marriageOrder ?? index + 1}th`} marriage
+                    </span>
+                    <span className="h-px w-4 bg-[#c99b43]" aria-hidden />
+                  </div>
+                  <div className="relative flex flex-col items-center">
+                    {ancestryFor(person)}
+                    <PersonCard
+                      person={person}
+                      spouse={spouseCard}
+                      marriageOrder={marriageOrder}
+                      totalSpouses={allSpouses.length}
+                    />
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
-        ))}
-      </div>
+        </div>
+      ) : (
+        <div className="flex items-end gap-4">
+          <div className="relative flex flex-col items-center">
+            {visualAnchor.parents?.length && !(
+              !exportMode && onOpenSpouseAncestry &&
+              shouldCollapseSpouseAncestors(visualAnchor, node.id, primaryCoupleId, ancestryMode)
+            ) && (
+              <ExplicitAncestorConnector
+                childId={visualAnchor.id}
+                parentIds={visualAnchor.parents.map((parent) => parent.id)}
+              />
+            )}
+            {ancestryFor(visualAnchor)}
+            <PersonCard person={visualAnchor} />
+          </div>
 
-      {node.lineageChild && compactMarriageView && (
-        <p className="mt-3 max-w-[380px] rounded-full border border-[#d3e2d9] bg-[#f5faf7] px-3 py-1 text-center text-[11px] font-medium leading-5 text-[#14564f]">
-          {node.lineageChild.name}&apos;s recorded parents here:{' '}
-          {[node, ...allSpouses]
-            .filter((parent) => node.lineageChild?.parentIds.includes(parent.id))
-            .map((parent) => parent.name)
-            .join(' + ') || 'Parent relationship not recorded'}
-        </p>
+          {compactPartners.map(({ person, spouseCard, marriageOrder }, index) => (
+            <div key={person.id} className="flex items-end">
+              <div className="mb-[49px] flex items-center" aria-label="Spouse relationship">
+                <span className="h-px w-6 bg-[#c99b43]" aria-hidden />
+                <span className="mx-2 flex items-center gap-1.5 rounded-full border border-[#e4ca91] bg-[#fff8e8] px-2.5 py-1 text-[#651a1a]">
+                  <Heart className="h-3.5 w-3.5" fill="currentColor" aria-hidden="true" />
+                  <span className="text-[11px] font-semibold">Spouses</span>
+                  {hasMultipleSpouses && <span className="sr-only">Marriage {index + 1}</span>}
+                </span>
+                <span className="h-px w-6 bg-[#c99b43]" aria-hidden />
+              </div>
+              <div className="relative flex flex-col items-center">
+                {person.parents?.length && !(
+                  !exportMode && onOpenSpouseAncestry &&
+                  shouldCollapseSpouseAncestors(person, node.id, primaryCoupleId, ancestryMode)
+                ) && (
+                  <ExplicitAncestorConnector
+                    childId={person.id}
+                    parentIds={person.parents.map((parent) => parent.id)}
+                  />
+                )}
+                {ancestryFor(person)}
+                <PersonCard
+                  person={person}
+                  spouse={spouseCard}
+                  marriageOrder={marriageOrder}
+                  totalSpouses={allSpouses.length}
+                />
+              </div>
+            </div>
+          ))}
+        </div>
       )}
 
-      {!exportMode && onExploreFamilyBranches &&
+      {!compactMarriageView && !exportMode && onExploreFamilyBranches &&
         (allSpouses.length > 1 || collateralChildren.length > 0) && (
           <button
             type="button"

@@ -138,3 +138,39 @@ test('family branches interface retains an explicit back route and safe add-chil
   assert.match(add,/No second parent is added automatically/);
   assert.match(add,/setSecondParentId\(''\)/);
 });
+
+
+test('compact primary marriage groups both recorded parents and keeps controls off lineage', () => {
+  const source = fs.readFileSync('components/tree/TreeNode.tsx', 'utf8');
+  const groupStart = source.indexOf('data-primary-couple="true"');
+  const standardStart = source.indexOf(') : (', groupStart);
+  assert.ok(groupStart > 0 && standardStart > groupStart,
+    'grouped couple is a dedicated primary-view presentation only');
+
+  const compactSection = source.slice(groupStart, standardStart);
+  assert.match(compactSection, /role="group"/);
+  assert.match(compactSection, /rounded-2xl border/);
+  assert.match(compactSection, /Explore all \{allSpouses\.length\} family branches/);
+  assert.match(compactSection, /absolute -top-11 right-0/);
+  assert.match(compactSection, /marriage/);
+  assert.match(compactSection, /<PersonCard person=\{visualAnchor\}/);
+  assert.match(compactSection, /<PersonCard\s+person=\{person\}/);
+  assert.doesNotMatch(source, /recorded parents here:/,
+    'a redundant label cannot overlap the incoming lineage connector');
+
+  // The connector may use a shared base only if TWO explicitly recorded
+  // parent IDs resolve inside the same outlined couple.
+  assert.match(source, /recordedParentsInCouple\.length >= 2/);
+  assert.match(source, /const source = useCoupleConnector \? couple! : parent/);
+  assert.match(source, /drawnCouples\.has\(couple\)/);
+  assert.match(source, /data-primary-couple/);
+});
+
+test('other connection and export modes retain independent spouse cards and normal connectors', () => {
+  const source = fs.readFileSync('components/tree/TreeNode.tsx', 'utf8');
+  assert.match(source, /!exportMode && ancestryMode === 'primary'/);
+  assert.match(source, /\{compactMarriageView \? \(/);
+  assert.match(source, /<span className="text-\[11px\] font-semibold">Spouses<\/span>/);
+  assert.match(source, /<ExplicitAncestorConnector/);
+  assert.match(source, /<MissingAncestors person=\{person\}/);
+});
