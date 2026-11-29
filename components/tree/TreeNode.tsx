@@ -7,7 +7,6 @@ import { Avatar } from '@/components/ui';
 import { clsx } from 'clsx';
 import { useTreeViewOptional } from './TreeViewContext';
 import { shouldCollapseSpouseAncestors, type AncestryDisplayMode } from './spouse-ancestry';
-import { getFamilyBranchGroups, indexFamilyTree } from './family-branches';
 import {
   AlertCircle,
   ChevronDown,
@@ -359,8 +358,6 @@ export function TreeNode({
   const treeView = useTreeViewOptional();
   const [branchMenuFor, setBranchMenuFor] = useState<string | null>(null);
   const [collateralOpen, setCollateralOpen] = useState<boolean | null>(null);
-  const [collapsedMarriageIds, setCollapsedMarriageIds] = useState<Set<string>>(new Set());
-  const [showAllMarriageChildrenIds, setShowAllMarriageChildrenIds] = useState<Set<string>>(new Set());
 
   const exportLevelOk = typeof maxLevels !== 'number' || level + 1 < maxLevels;
   const hasChildren = Boolean(node.children?.length) && (!exportMode || exportLevelOk);
@@ -406,15 +403,8 @@ export function TreeNode({
   const effectiveSetRoot = onSetRoot ?? defaultSetRoot;
   const allSpouses = node.spouses || (node.spouse ? [node.spouse] : []);
   const hasMultipleSpouses = allSpouses.length > 1;
-  // Main descendants of a multi-marriage ancestor must not use the generic
-  // household child row. It mixes children from every recorded marriage.
-  const groupedDescendantsView = !exportMode && ancestryMode === 'primary' &&
-    Boolean(onExploreFamilyBranches) && hasMultipleSpouses && hasChildren;
-  const familyGroups = groupedDescendantsView
-    ? getFamilyBranchGroups(indexFamilyTree(node), node.id, effectiveRootPersonId ?? node.id)
-    : null;
   const compactMarriageView = !exportMode && ancestryMode === 'primary' &&
-    Boolean(onExploreFamilyBranches) && hasMultipleSpouses && !groupedDescendantsView;
+    Boolean(onExploreFamilyBranches) && hasMultipleSpouses;
   const collateralChildren = node.collateralChildren ?? [];
   // A couple of newly added siblings should be visible immediately. Large
   // extended branches stay compact until the visitor chooses to expand them.
@@ -686,64 +676,9 @@ export function TreeNode({
     return <MissingAncestors person={person} {...ancestorProps} />;
   };
 
-  const toggleMarriageGroup = (id: string) => {
-    setCollapsedMarriageIds((current) => {
-      const next = new Set(current);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  };
-  const toggleMarriageChildren = (id: string) => {
-    setShowAllMarriageChildrenIds((current) => {
-      const next = new Set(current);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  };
-
-  // Reuse the normal interactive person cards and descendant expansion. The
-  // difference is which family unit contains them, not how profiles work.
-  const renderMarriageChildren = (children: TreeNodeType[]) => (
-    <div className="flex flex-col items-center gap-4">
-      {children.map((child) => (
-        <div key={child.id} className="flex flex-col items-center">
-          <span className="h-4 w-px bg-[#8eafa4]" aria-hidden="true" />
-          <TreeNode
-            node={child}
-            onNodeClick={onNodeClick}
-            onAddChild={onAddChild}
-            onAddSpouse={onAddSpouse}
-            onAddParent={onAddParent}
-            onSetRoot={effectiveSetRoot}
-            rootPersonId={effectiveRootPersonId}
-            onViewBirthFamily={onViewBirthFamily}
-            ancestryMode={ancestryMode}
-            primaryCoupleId={primaryCoupleId}
-            onOpenSpouseAncestry={onOpenSpouseAncestry}
-            onExploreFamilyBranches={onExploreFamilyBranches}
-            expandedNodes={expandedNodes}
-            toggleExpanded={toggleExpanded}
-            level={level + 1}
-            readOnly={readOnly}
-            exportMode={exportMode}
-            exportFields={exportFields}
-            maxLevels={maxLevels}
-          />
-        </div>
-      ))}
-    </div>
-  );
-
   return (
     <div className="group/tree flex flex-col items-center">
-      {groupedDescendantsView ? (
-        <div className="relative flex flex-col items-center">
-          {ancestryFor(node)}
-          <PersonCard person={node} />
-        </div>
-      ) : compactMarriageView ? (
+      {compactMarriageView ? (
         <div className="relative flex flex-col items-center">
           {visualAnchor.parents?.length && !(
             !exportMode && onOpenSpouseAncestry &&
@@ -853,7 +788,7 @@ export function TreeNode({
         </div>
       )}
 
-      {!compactMarriageView && !groupedDescendantsView && !exportMode && onExploreFamilyBranches &&
+      {!compactMarriageView && !exportMode && onExploreFamilyBranches &&
         (allSpouses.length > 1 || collateralChildren.length > 0) && (
           <button
             type="button"
@@ -963,137 +898,7 @@ export function TreeNode({
             )}
           </div>
 
-          {isExpanded && familyGroups ? (
-            <div
-              className="flex w-full max-w-[1200px] flex-col items-center gap-5 px-3 pb-6"
-              aria-label={`Marriage-specific descendants of ${node.name}`}
-            >
-              <p className="rounded-full bg-[#e7f3ef] px-3 py-1.5 text-xs font-semibold text-[#14564f]">
-                {allSpouses.length} recorded marriages · {familyGroups.totalChildren} children
-              </p>
-              <div className="flex flex-wrap items-start justify-center gap-5">
-                {familyGroups.units.map((unit, index) => {
-                  const count = unit.children.length + unit.spouseOnlyChildren.length;
-                  const collapsed = collapsedMarriageIds.has(unit.id);
-                  const showAll = showAllMarriageChildrenIds.has(unit.id);
-                  const visibleJointChildren = showAll ? unit.children : unit.children.slice(0, 2);
-                  const visibleSpouseOnly = showAll
-                    ? unit.spouseOnlyChildren
-                    : unit.spouseOnlyChildren.slice(0, Math.max(0, 2 - visibleJointChildren.length));
-                  const ordinal = index + 1;
-                  const ordinalLabel = ordinal === 1 ? '1st' : ordinal === 2 ? '2nd' :
-                    ordinal === 3 ? '3rd' : `${ordinal}th`;
-
-                  return (
-                    <section
-                      key={unit.id}
-                      className="flex w-[280px] shrink-0 flex-col items-center gap-3 rounded-2xl border border-[#cfe1d8] bg-[#f9fcfa] p-4 shadow-[0_8px_22px_-20px_rgba(20,86,79,0.35)]"
-                      aria-label={`${node.firstName} and ${unit.spouse.name}: ${ordinalLabel} marriage`}
-                    >
-                      <div className="flex w-full items-center justify-between gap-2">
-                        <div className="flex items-center gap-1.5 text-xs font-semibold text-[#651a1a]">
-                          <Heart className="h-3.5 w-3.5 text-[#aa822f]" aria-hidden="true" />
-                          {ordinalLabel} marriage
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => toggleMarriageGroup(unit.id)}
-                          aria-expanded={!collapsed}
-                          aria-controls={`marriage-children-${node.id}-${index}`}
-                          className="flex min-h-9 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-[#14564f] hover:bg-[#e7f3ef] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#14635b]"
-                        >
-                          {count} {count === 1 ? 'child' : 'children'}
-                          {collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
-                        </button>
-                      </div>
-                      <p className="text-center text-[11px] leading-4 text-[#52615c]">
-                        {node.firstName} + {unit.spouse.name}
-                      </p>
-                      <PersonCard
-                        person={unit.spouse}
-                        spouse={true}
-                        marriageOrder={ordinal}
-                        totalSpouses={allSpouses.length}
-                      />
-
-                      {!collapsed && (
-                        <div id={`marriage-children-${node.id}-${index}`} className="flex w-full flex-col items-center gap-3">
-                          {unit.children.length > 0 ? (
-                            <>
-                              <p className="w-full border-t border-[#d3e4dc] pt-3 text-center text-[11px] font-medium text-[#14564f]">
-                                Children of {node.firstName} + {unit.spouse.firstName}
-                              </p>
-                              {renderMarriageChildren(visibleJointChildren)}
-                            </>
-                          ) : (
-                            <p className="w-full rounded-lg bg-white px-3 py-3 text-center text-xs text-[#52615c]">
-                              No children recorded with both parents yet
-                            </p>
-                          )}
-
-                          {unit.spouseOnlyChildren.length > 0 && (
-                            <div className="flex w-full flex-col items-center gap-2 border-t border-dashed border-[#d3e4dc] pt-3">
-                              <p className="text-center text-[11px] leading-4 text-[#52615c]">
-                                Children linked to {unit.spouse.firstName} only · no parentage inferred
-                              </p>
-                              {renderMarriageChildren(visibleSpouseOnly)}
-                            </div>
-                          )}
-
-                          {count > 2 && (
-                            <button
-                              type="button"
-                              onClick={() => toggleMarriageChildren(unit.id)}
-                              aria-expanded={showAll}
-                              className="min-h-9 w-full rounded-lg border border-[#b7d5c8] bg-white px-3 text-xs font-semibold text-[#14564f] hover:bg-[#e7f3ef] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#14635b]"
-                            >
-                              {showAll ? 'Show fewer children' : `Show all ${count} children`}
-                            </button>
-                          )}
-                        </div>
-                      )}
-                    </section>
-                  );
-                })}
-              </div>
-
-              {familyGroups.otherChildren.length > 0 && (
-                <section className="flex w-full max-w-[600px] flex-col items-center gap-3 rounded-xl border border-dashed border-[#cfe1d8] bg-white p-4" aria-label="Children with no recorded spouse as parent">
-                  <h3 className="text-xs font-semibold text-[#14564f]">Other recorded children of {node.firstName}</h3>
-                  <p className="text-center text-[11px] leading-5 text-[#52615c]">
-                    No second parent is linked to one of the marriages above.
-                  </p>
-                  {renderMarriageChildren(
-                    showAllMarriageChildrenIds.has(`other:${node.id}`)
-                      ? familyGroups.otherChildren
-                      : familyGroups.otherChildren.slice(0, 2)
-                  )}
-                  {familyGroups.otherChildren.length > 2 && (
-                    <button
-                      type="button"
-                      onClick={() => toggleMarriageChildren(`other:${node.id}`)}
-                      aria-expanded={showAllMarriageChildrenIds.has(`other:${node.id}`)}
-                      className="min-h-9 rounded-lg border border-[#b7d5c8] px-4 text-xs font-semibold text-[#14564f] hover:bg-[#e7f3ef]"
-                    >
-                      {showAllMarriageChildrenIds.has(`other:${node.id}`)
-                        ? 'Show fewer children'
-                        : `Show all ${familyGroups.otherChildren.length} children`}
-                    </button>
-                  )}
-                </section>
-              )}
-
-              <button
-                type="button"
-                onClick={() => onExploreFamilyBranches?.(node.id)}
-                className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-[#b7d5c8] bg-white px-4 text-xs font-semibold text-[#14564f] hover:bg-[#e7f3ef] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#14635b]"
-              >
-                <GitBranch className="h-4 w-4" aria-hidden="true" />
-                Explore detailed family branches
-                <ChevronRight className="h-4 w-4" aria-hidden="true" />
-              </button>
-            </div>
-          ) : isExpanded && (
+          {isExpanded && (
             <div className="flex items-start">
               {node.children!.map((child, index) => {
                 const childCount = node.children!.length;
