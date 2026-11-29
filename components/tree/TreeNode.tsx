@@ -152,6 +152,110 @@ function ChildLineageConnector({ personId }: { personId: string }) {
   );
 }
 
+
+type AncestorLine = {
+  parentId: string;
+  startX: number;
+  startY: number;
+  midY: number;
+  targetX: number;
+  targetY: number;
+};
+
+/** Connect only recorded parents to their child, never the married household. */
+function ExplicitAncestorConnector({
+  childId,
+  parentIds,
+}: {
+  childId: string;
+  parentIds: string[];
+}) {
+  const svgRef = useRef<SVGSVGElement>(null);
+  const [lines, setLines] = useState<AncestorLine[]>([]);
+  const key = parentIds.join('|');
+
+  useLayoutEffect(() => {
+    const svg = svgRef.current;
+    const wrapper = svg?.parentElement;
+    if (!svg || !wrapper) return;
+    const resizeObserver = new ResizeObserver(() => update());
+    const findCard = (id: string) => Array.from(
+      wrapper.querySelectorAll<HTMLElement>('[data-lineage-person]')
+    ).find((element) => element.dataset.lineagePerson === id);
+
+    const update = () => {
+      const child = findCard(childId);
+      const wrapperRect = wrapper.getBoundingClientRect();
+      if (!child || !wrapper.offsetWidth || !wrapper.offsetHeight || !wrapperRect.width || !wrapperRect.height) return;
+      const scaleX = wrapperRect.width / wrapper.offsetWidth;
+      const scaleY = wrapperRect.height / wrapper.offsetHeight;
+      if (!scaleX || !scaleY) return;
+      const childRect = child.getBoundingClientRect();
+      const targetX = (childRect.left - wrapperRect.left + childRect.width / 2) / scaleX;
+      const targetY = (childRect.top - wrapperRect.top) / scaleY;
+      resizeObserver.observe(child);
+      const next: AncestorLine[] = key.split('|').flatMap((parentId) => {
+        const parent = findCard(parentId);
+        if (!parent) return [];
+        resizeObserver.observe(parent);
+        const parentRect = parent.getBoundingClientRect();
+        const startX = (parentRect.left - wrapperRect.left + parentRect.width / 2) / scaleX;
+        const startY = (parentRect.bottom - wrapperRect.top) / scaleY;
+        if (startY >= targetY) return [];
+        return [{
+          parentId,
+          startX,
+          startY,
+          midY: startY + Math.min(20, (targetY - startY) / 2),
+          targetX,
+          targetY,
+        }];
+      });
+      setLines((current) => {
+        if (current.length === next.length && current.every((line, index) =>
+          line.parentId === next[index].parentId &&
+          Math.abs(line.startX - next[index].startX) < 0.25 &&
+          Math.abs(line.startY - next[index].startY) < 0.25 &&
+          Math.abs(line.midY - next[index].midY) < 0.25 &&
+          Math.abs(line.targetX - next[index].targetX) < 0.25 &&
+          Math.abs(line.targetY - next[index].targetY) < 0.25
+        )) return current;
+        return next;
+      });
+    };
+
+    const mutationObserver = new MutationObserver(update);
+    mutationObserver.observe(wrapper, { childList: true, subtree: true });
+    resizeObserver.observe(wrapper);
+    update();
+    window.addEventListener('resize', update);
+    return () => {
+      mutationObserver.disconnect();
+      resizeObserver.disconnect();
+      window.removeEventListener('resize', update);
+    };
+  }, [childId, key]);
+
+  return (
+    <svg
+      ref={svgRef}
+      className="pointer-events-none absolute inset-0 z-0 h-full w-full overflow-visible"
+      aria-hidden="true"
+    >
+      {lines.map((line) => (
+        <path
+          key={line.parentId}
+          d={`M ${line.startX} ${line.startY} V ${line.midY} H ${line.targetX} V ${line.targetY}`}
+          stroke="#8eafa4"
+          strokeWidth="1.5"
+          strokeLinejoin="round"
+          fill="none"
+        />
+      ))}
+    </svg>
+  );
+}
+
 /**
  * Display ancestors outside the root-down descendant hierarchy using the
  * exact same interactive card as every other family member. Ancestors can
@@ -193,7 +297,7 @@ function MissingAncestors({
           />
         ))}
       </div>
-      <span className="h-7 w-px bg-[#8eafa4]" aria-hidden />
+      <span className="h-7 w-px" aria-hidden />
     </div>
   );
 }
@@ -456,13 +560,13 @@ export function TreeNode({
             {menuOpen && (
               <div className="absolute right-0 top-10 z-50 w-44 overflow-hidden rounded-xl border border-[#dfd2c6] bg-[#fffdf9] p-1.5 shadow-xl">
                 {onAddChild && (
-                  <BranchAction icon={<UserPlus className="h-3.5 w-3.5" />} label="Add child" onClick={() => runAction(onAddChild, person.id)} />
+                  <BranchAction icon={<UserPlus className="h-3.5 w-3.5" />} label="Add or link child" onClick={() => runAction(onAddChild, person.id)} />
                 )}
                 {onAddSpouse && (
                   <BranchAction icon={<Heart className="h-3.5 w-3.5" />} label="Add spouse" onClick={() => runAction(onAddSpouse, person.id)} />
                 )}
                 {onAddParent && (
-                  <BranchAction icon={<Users className="h-3.5 w-3.5" />} label="Add parent" onClick={() => runAction(onAddParent, person.id)} />
+                  <BranchAction icon={<Users className="h-3.5 w-3.5" />} label="Add or link parent" onClick={() => runAction(onAddParent, person.id)} />
                 )}
                 {effectiveSetRoot && effectiveRootPersonId !== person.id && (
                   <>
@@ -530,7 +634,16 @@ export function TreeNode({
   return (
     <div className="group/tree flex flex-col items-center">
       <div className="flex items-end gap-4">
-        <div className="flex flex-col items-center">
+        <div className="relative flex flex-col items-center">
+          {visualAnchor.parents?.length && !(
+            !exportMode && onOpenSpouseAncestry &&
+            shouldCollapseSpouseAncestors(visualAnchor, node.id, primaryCoupleId, ancestryMode)
+          ) && (
+            <ExplicitAncestorConnector
+              childId={visualAnchor.id}
+              parentIds={visualAnchor.parents.map((parent) => parent.id)}
+            />
+          )}
           {ancestryFor(visualAnchor)}
           <PersonCard person={visualAnchor} />
         </div>
@@ -546,7 +659,16 @@ export function TreeNode({
               </span>
               <span className="h-px w-6 bg-[#c99b43]" aria-hidden />
             </div>
-            <div className="flex flex-col items-center">
+            <div className="relative flex flex-col items-center">
+              {person.parents?.length && !(
+                !exportMode && onOpenSpouseAncestry &&
+                shouldCollapseSpouseAncestors(person, node.id, primaryCoupleId, ancestryMode)
+              ) && (
+                <ExplicitAncestorConnector
+                  childId={person.id}
+                  parentIds={person.parents.map((parent) => parent.id)}
+                />
+              )}
               {ancestryFor(person)}
               <PersonCard
                 person={person}
