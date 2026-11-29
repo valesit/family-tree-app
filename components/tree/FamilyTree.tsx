@@ -39,6 +39,7 @@ function collectDefaultExpandedIds(
   const ids = new Set<string>();
   if (!node) return ids;
 
+  const initialRootId = node.id;
   const groupedRoot = ancestryMode === 'primary' &&
     (node.spouses?.length ?? (node.spouse ? 1 : 0)) > 1 &&
     Boolean(node.children?.length);
@@ -49,7 +50,7 @@ function collectDefaultExpandedIds(
       // Show marriage groups, but let visitors expand each descendant's
       // generations deliberately. The prior 2-generation default made a
       // wide collection of grandchildren too small to read.
-      if (!(groupedRoot && n.id === node.id)) {
+      if (!(groupedRoot && n.id === initialRootId)) {
         for (const c of n.children) {
           walk(c, depth + 1);
         }
