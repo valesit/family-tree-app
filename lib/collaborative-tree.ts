@@ -188,6 +188,66 @@ export function buildCollaborativeFamilyTree(
   }
   collectDisplayed(tree);
 
+  // Ancestors are rendered above the selected root, but their other children
+  // were previously never traversed. Keep those connected branches visible
+  // without duplicating the root or any direct ancestors.
+  const mainLineageIds = new Set(displayedIds);
+  const lineageQueue = Array.from(displayedIds);
+  for (let cursor = 0; cursor < lineageQueue.length; cursor++) {
+    for (const parentId of parentsByChild.get(lineageQueue[cursor]) ?? []) {
+      if (mainLineageIds.has(parentId)) continue;
+      mainLineageIds.add(parentId);
+      lineageQueue.push(parentId);
+    }
+  }
+
+  function otherChildrenOfAncestor(
+    parent: TreeNode,
+    directChildId: string,
+    ancestorDepth: number,
+    ancestryPath: Set<string>
+  ): TreeNode[] {
+    if (direction !== 'both') return [];
+
+    // A spouse's children may be related through that spouse alone. Including
+    // them here does NOT assign the ancestor as an additional parent.
+    const householdIds = new Set([
+      parent.id,
+      ...(parent.spouses ?? (parent.spouse ? [parent.spouse] : [])).map((spouse) => spouse.id),
+    ]);
+    const childIds = new Set<string>();
+    for (const relationship of relationships) {
+      if (
+        relationship.type !== 'PARENT_CHILD' ||
+        !relationship.parentId ||
+        !householdIds.has(relationship.parentId) ||
+        !relationship.childId
+      ) continue;
+      const childId = relationship.childId;
+      if (
+        childId !== directChildId &&
+        !mainLineageIds.has(childId) &&
+        !ancestryPath.has(childId) &&
+        !visited.has(childId) &&
+        !householdIds.has(childId) &&
+        personMap.has(childId)
+      ) childIds.add(childId);
+    }
+
+    return Array.from(childIds)
+      .sort((firstId, secondId) => {
+        const first = personMap.get(firstId);
+        const second = personMap.get(secondId);
+        const yearDifference =
+          (first?.birthDate?.getTime() ?? Number.MAX_SAFE_INTEGER) -
+          (second?.birthDate?.getTime() ?? Number.MAX_SAFE_INTEGER);
+        if (yearDifference !== 0) return yearDifference;
+        return firstId.localeCompare(secondId);
+      })
+      .map((childId) => buildNode(childId, ancestorDepth + 1))
+      .filter((child): child is TreeNode => child !== null);
+  }
+
   function ancestorNode(person: PersonWithRelations): TreeNode {
     // Ancestors must carry their real spouse relationships too. The ordinary
     // descendant builder already does this; omitting them here left a spouse
@@ -258,6 +318,9 @@ export function buildCollaborativeFamilyTree(
           const spouseParents = missingAncestors(spouse.id, ancestorDepth + 1, spousePath);
           if (spouseParents.length > 0) spouse.parents = spouseParents;
         }
+
+        const otherChildren = otherChildrenOfAncestor(parent, childId, ancestorDepth + 1, nextPath);
+        if (otherChildren.length > 0) parent.collateralChildren = otherChildren;
         return parent;
       })
       .filter((parent): parent is TreeNode => parent !== null);
@@ -328,6 +391,7 @@ export function buildFamilyTreeWithDisconnectedBranches(
     for (const s of n.spouses ?? (n.spouse ? [n.spouse] : [])) markDisplayed(s);
     for (const p of n.parents ?? []) markDisplayed(p);
     for (const c of n.children ?? []) markDisplayed(c);
+    for (const c of n.collateralChildren ?? []) markDisplayed(c);
   }
   while (remaining.size) {
     const candidates = [...remaining].sort();
