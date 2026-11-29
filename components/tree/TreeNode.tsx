@@ -16,6 +16,7 @@ import {
   Plus,
   UserPlus,
   Users,
+  GitBranch,
 } from 'lucide-react';
 
 export interface TreeNodeExportFields {
@@ -45,6 +46,7 @@ interface TreeNodeProps {
   ancestryMode?: AncestryDisplayMode;
   primaryCoupleId?: string;
   onOpenSpouseAncestry?: (person: TreeNodeType) => void;
+  onExploreFamilyBranches?: (personId: string) => void;
 }
 
 type VisualPartner = {
@@ -272,7 +274,14 @@ function MissingAncestors({
   // than drawing the same two people twice as separate ancestor cards.
   const parentIds = new Set(person.parents.map((parent) => parent.id));
   const representedAsSpouse = new Set<string>();
-  const visibleParents = person.parents.filter((parent) => {
+  // When both recorded parents are married to one another, use the parent
+  // with the fuller marriage history as the household anchor. This keeps
+  // Grandpa's three marriages accessible even if 3rd Wife is returned first.
+  const parentCandidates = [...person.parents].sort((first, second) =>
+    (second.spouses?.length ?? (second.spouse ? 1 : 0)) -
+    (first.spouses?.length ?? (first.spouse ? 1 : 0))
+  );
+  const visibleParents = parentCandidates.filter((parent) => {
     if (representedAsSpouse.has(parent.id)) return false;
     for (const spouse of parent.spouses ?? (parent.spouse ? [parent.spouse] : [])) {
       if (parentIds.has(spouse.id)) representedAsSpouse.add(spouse.id);
@@ -322,6 +331,7 @@ export function TreeNode({
   ancestryMode = 'all',
   primaryCoupleId,
   onOpenSpouseAncestry,
+  onExploreFamilyBranches,
 }: TreeNodeProps) {
   const treeView = useTreeViewOptional();
   const [branchMenuFor, setBranchMenuFor] = useState<string | null>(null);
@@ -371,6 +381,8 @@ export function TreeNode({
   const effectiveSetRoot = onSetRoot ?? defaultSetRoot;
   const allSpouses = node.spouses || (node.spouse ? [node.spouse] : []);
   const hasMultipleSpouses = allSpouses.length > 1;
+  const compactMarriageView = !exportMode && ancestryMode === 'primary' &&
+    Boolean(onExploreFamilyBranches) && hasMultipleSpouses;
   const collateralChildren = node.collateralChildren ?? [];
   // A couple of newly added siblings should be visible immediately. Large
   // extended branches stay compact until the visitor chooses to expand them.
@@ -413,6 +425,10 @@ export function TreeNode({
                 : index + 2,
           })),
       ];
+
+  const compactPartners = compactMarriageView
+    ? visualPartners.filter(({ person }) => node.lineageChild?.parentIds.includes(person.id))
+    : visualPartners;
 
   const runAction = (action: ((id: string) => void) | undefined, personId: string) => {
     setBranchMenuFor(null);
@@ -606,6 +622,7 @@ export function TreeNode({
     ancestryMode,
     primaryCoupleId,
     onOpenSpouseAncestry,
+    onExploreFamilyBranches,
   };
 
   // In-law ancestors remain in the tree data but are available on demand
@@ -654,7 +671,7 @@ export function TreeNode({
           <PersonCard person={visualAnchor} />
         </div>
 
-        {visualPartners.map(({ person, spouseCard, marriageOrder }, index) => (
+        {compactPartners.map(({ person, spouseCard, marriageOrder }, index) => (
           <div key={person.id} className="flex items-end">
             <div className="mb-[49px] flex items-center" aria-label="Spouse relationship">
               <span className="h-px w-6 bg-[#c99b43]" aria-hidden />
@@ -687,7 +704,38 @@ export function TreeNode({
         ))}
       </div>
 
-      {collateralChildren.length > 0 && (
+      {node.lineageChild && compactMarriageView && (
+        <p className="mt-3 max-w-[380px] rounded-full border border-[#d3e2d9] bg-[#f5faf7] px-3 py-1 text-center text-[11px] font-medium leading-5 text-[#14564f]">
+          {node.lineageChild.name}&apos;s recorded parents here:{' '}
+          {[node, ...allSpouses]
+            .filter((parent) => node.lineageChild?.parentIds.includes(parent.id))
+            .map((parent) => parent.name)
+            .join(' + ') || 'Parent relationship not recorded'}
+        </p>
+      )}
+
+      {!exportMode && onExploreFamilyBranches &&
+        (allSpouses.length > 1 || collateralChildren.length > 0) && (
+          <button
+            type="button"
+            data-clickable="true"
+            onClick={(event) => {
+              event.stopPropagation();
+              onExploreFamilyBranches(node.id);
+            }}
+            className="mt-4 inline-flex min-h-10 items-center gap-2 rounded-xl border border-[#b4d3c5] bg-[#e7f3ef] px-4 py-2 text-xs font-semibold text-[#14564f] transition hover:border-[#14635b] hover:bg-[#d8eee2] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#14635b]"
+            aria-label={`Explore ${node.firstName}'s marriage-specific family branches`}
+          >
+            <GitBranch className="h-4 w-4" aria-hidden />
+            Explore family branches
+            <span className="rounded-full bg-white px-2 py-0.5 text-[11px]">
+              {allSpouses.length} marriages
+            </span>
+            <ChevronRight className="h-4 w-4" aria-hidden />
+          </button>
+        )}
+
+      {collateralChildren.length > 0 && (!onExploreFamilyBranches || exportMode) && (
         <div className="mt-4 flex min-w-[235px] max-w-[min(90vw,960px)] flex-col items-center rounded-xl border border-dashed border-[#bad7ca] bg-[#f8fcfa] px-3 py-3 shadow-sm">
           {!exportMode && (
             <button
@@ -732,6 +780,7 @@ export function TreeNode({
                         ancestryMode={ancestryMode}
                         primaryCoupleId={primaryCoupleId}
                         onOpenSpouseAncestry={onOpenSpouseAncestry}
+                        onExploreFamilyBranches={onExploreFamilyBranches}
                         expandedNodes={expandedNodes}
                         toggleExpanded={toggleExpanded}
                         level={level + 1}
@@ -804,6 +853,7 @@ export function TreeNode({
                         ancestryMode={ancestryMode}
                         primaryCoupleId={primaryCoupleId}
                         onOpenSpouseAncestry={onOpenSpouseAncestry}
+                        onExploreFamilyBranches={onExploreFamilyBranches}
                         expandedNodes={expandedNodes}
                         toggleExpanded={toggleExpanded}
                         level={level + 1}

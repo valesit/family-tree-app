@@ -319,6 +319,15 @@ export function buildCollaborativeFamilyTree(
           if (spouseParents.length > 0) spouse.parents = spouseParents;
         }
 
+        const directChild = personMap.get(childId);
+        if (directChild) {
+          parent.lineageChild = {
+            id: childId,
+            name: `${directChild.firstName} ${directChild.lastName}`,
+            parentIds: Array.from(parentsByChild.get(childId) ?? []),
+          };
+        }
+
         const otherChildren = otherChildrenOfAncestor(parent, childId, ancestorDepth + 1, nextPath);
         if (otherChildren.length > 0) parent.collateralChildren = otherChildren;
         return parent;

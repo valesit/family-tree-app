@@ -6,6 +6,7 @@ import { useSession } from 'next-auth/react';
 import useSWR from 'swr';
 import { FamilyTree, ExpandedTreeView } from '@/components/tree';
 import { SpouseAncestryPanel } from '@/components/tree/SpouseAncestryPanel';
+import { FamilyBranchesView } from '@/components/tree/FamilyBranchesView';
 import type { AncestryDisplayMode } from '@/components/tree/spouse-ancestry';
 import { CanonicalRootPrompt } from '@/components/tree/CanonicalRootPrompt';
 import { TreeArchiveRestore } from '@/components/tree/TreeArchiveRestore';
@@ -105,6 +106,7 @@ export default function TreePage() {
   const [isTreeExpanded, setIsTreeExpanded] = useState(false);
   const [ancestryMode, setAncestryMode] = useState<AncestryDisplayMode>('primary');
   const [selectedSpouseAncestry, setSelectedSpouseAncestry] = useState<TreeNode | null>(null);
+  const [selectedFamilyBranchId, setSelectedFamilyBranchId] = useState<string | null>(null);
   const [hasRedirected, setHasRedirected] = useState(false);
   
   /** On small screens, overview is secondary — collapsed by default so the tree is primary. */
@@ -147,6 +149,7 @@ export default function TreePage() {
   // Changing family branches returns to the primary view; no tree data is modified.
   useEffect(() => {
     setSelectedSpouseAncestry(null);
+    setSelectedFamilyBranchId(null);
     setAncestryMode('primary');
   }, [rootIdParam]);
 
@@ -236,12 +239,33 @@ export default function TreePage() {
 
   const backToPrimaryTree = () => {
     setSelectedSpouseAncestry(null);
+    setSelectedFamilyBranchId(null);
     setAncestryMode('primary');
   };
 
   const showAllConnections = () => {
     setSelectedSpouseAncestry(null);
     setAncestryMode('all');
+  };
+
+  const openFamilyBranches = (personId: string) => {
+    setIsTreeExpanded(false);
+    setSelectedSpouseAncestry(null);
+    setSelectedFamilyBranchId(personId);
+  };
+
+  const openFamilyBranchPerson = (personId: string) => {
+    setSelectedFamilyBranchId(null);
+    void openPersonModal(personId);
+  };
+
+  const handleFamilyBranchAddChild = (parentId: string, suggestedSecondParentId?: string) => {
+    const target = `/add-person?parentId=${encodeURIComponent(parentId)}${suggestedSecondParentId
+      ? `&suggestedSecondParentId=${encodeURIComponent(suggestedSecondParentId)}`
+      : ''}`;
+    router.push(isAuthenticated
+      ? target
+      : `/login?callbackUrl=${encodeURIComponent(target)}`);
   };
 
   const openSpouseAncestry = (person: TreeNode) => {
@@ -589,6 +613,7 @@ export default function TreePage() {
               onViewBirthFamily={handleViewBirthFamily}
               ancestryMode={ancestryMode}
               onOpenSpouseAncestry={openSpouseAncestry}
+              onExploreFamilyBranches={openFamilyBranches}
             />
           </div>
 
@@ -881,6 +906,18 @@ export default function TreePage() {
             />
           </div>
         </div>
+      )}
+
+      {selectedFamilyBranchId && tree && (
+        <FamilyBranchesView
+          key={selectedFamilyBranchId}
+          tree={tree}
+          personId={selectedFamilyBranchId}
+          onBack={backToPrimaryTree}
+          onPersonClick={openFamilyBranchPerson}
+          onAddChild={isAuthenticated ? handleFamilyBranchAddChild : undefined}
+          onExplorePerson={openFamilyBranches}
+        />
       )}
 
       {/* Person Detail Modal */}
