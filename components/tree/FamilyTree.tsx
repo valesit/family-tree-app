@@ -28,6 +28,7 @@ interface FamilyTreeProps {
   /** Primary hides extended in-law ancestry; all retains full known links. */
   ancestryMode?: AncestryDisplayMode;
   onOpenSpouseAncestry?: (person: TreeNodeType) => void;
+  onExploreFamilyBranches?: (personId: string) => void;
 }
 
 /** Open first two generations by default (depth 0–1 nodes with children). */
@@ -82,6 +83,7 @@ function FamilyTreeInner({
   readOnly = false,
   ancestryMode = 'all',
   onOpenSpouseAncestry,
+  onExploreFamilyBranches,
 }: FamilyTreeProps) {
   const treeView = useTreeViewOptional();
   const containerRef = useRef<HTMLDivElement>(null);
@@ -485,6 +487,7 @@ function FamilyTreeInner({
             ancestryMode={ancestryMode}
             primaryCoupleId={chooseTreeFocusId(data)}
             onOpenSpouseAncestry={onOpenSpouseAncestry}
+            onExploreFamilyBranches={onExploreFamilyBranches}
             expandedNodes={expandedNodes}
             toggleExpanded={toggleExpanded}
             level={0}
@@ -507,6 +510,7 @@ function FamilyTreeInner({
             ancestryMode={ancestryMode}
             primaryCoupleId={chooseTreeFocusId(data)}
             onOpenSpouseAncestry={onOpenSpouseAncestry}
+            onExploreFamilyBranches={onExploreFamilyBranches}
             expandedNodes={expandedNodes}
             toggleExpanded={toggleExpanded}
             level={0}
