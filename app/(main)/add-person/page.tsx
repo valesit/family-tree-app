@@ -199,6 +199,9 @@ function AddPersonContent() {
   useEffect(() => {
     setSecondParentId('');
     setSecondParentSearch('');
+    // Avoid saving a stale Step 2 selection when the relationship or
+    // the person selected in Step 1 changes.
+    setExistingPerson(null);
   }, [relationshipMode, selectedPersonId]);
 
   const handleLink = async () => {
@@ -351,6 +354,23 @@ function AddPersonContent() {
         ? 'Choose the family member who will be this new person’s spouse.'
         : 'Choose Parent 1, then explicitly decide whether the child also belongs to Parent 2.';
 
+  const existingPersonRole =
+    relationshipMode === 'parent_of'
+      ? 'parent'
+      : relationshipMode === 'spouse_of'
+        ? 'spouse'
+        : 'child';
+  const canSaveExistingRelationship = Boolean(
+    selectedPerson &&
+      existingPerson &&
+      selectedPerson.id !== existingPerson.id &&
+      !(relationshipMode === 'child_of' && secondParentId === existingPerson.id)
+  );
+  const displayPageTitle =
+    entryMode === 'existing' && !isEmptyTree
+      ? `Link an existing ${existingPersonRole}`
+      : pageTitle;
+
   return (
     <>
       <div className="mb-6 sm:mb-8">
@@ -362,7 +382,7 @@ function AddPersonContent() {
           Back to tree
         </Link>
         <h1 className="font-serif text-2xl font-semibold text-slate-900 sm:text-3xl">
-          {pageTitle}
+          {displayPageTitle}
         </h1>
         <p className="mt-1 text-sm text-slate-600 sm:text-base">
           {isEmptyTree
@@ -572,20 +592,89 @@ function AddPersonContent() {
             </p>
             <h2 className="mt-0.5 flex items-center gap-2 font-semibold text-slate-900">
               <UserPlus className="h-5 w-5 text-maroon-500" aria-hidden />
-              {entryMode === 'existing' && !isEmptyTree ? 'Select existing person' : 'Their details'}
+              {entryMode === 'existing' && !isEmptyTree
+                ? `Select the existing ${existingPersonRole}`
+                : 'Their details'}
             </h2>
           </div>
 
           {entryMode === 'existing' && !isEmptyTree ? <Card>
-            <label htmlFor="existing-person-search" className="block text-sm font-medium text-slate-700">Search existing family members</label>
-            <input id="existing-person-search" type="search" value={existingSearch} onChange={e => { setExistingSearch(e.target.value); setExistingPage(1); }} placeholder="First name, last name or full name" className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
-            <div className="mt-3">
-              {linkLoading ? <p className="text-sm text-slate-500">Searching…</p> : !linkChoices?.success ? <p className="text-sm text-rose-700">Unable to load existing people.</p> : <PersonChoiceList people={linkChoices.data.items.filter(p => p.id !== selectedPersonId && (relationshipMode !== 'child_of' || p.id !== secondParentId))} selectedId={existingPerson?.id || ''} onSelect={id => setExistingPerson(linkChoices.data.items.find(p => p.id === id) || null)} />}
+            <p className="mb-3 text-sm leading-6 text-slate-600">
+              Select the {existingPersonRole} you want to link from the list below.
+              The Save relationship button becomes available after you select a person.
+            </p>
+            <label htmlFor="existing-person-search" className="block text-sm font-medium text-slate-700">
+              Search for an existing {existingPersonRole}
+            </label>
+            <input
+              id="existing-person-search"
+              type="search"
+              value={existingSearch}
+              onChange={event => { setExistingSearch(event.target.value); setExistingPage(1); }}
+              placeholder="First name, last name or full name"
+              className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-maroon-500 focus:outline-none focus:ring-2 focus:ring-maroon-500/20"
+            />
+            <div className="mt-3" aria-label={`Choose existing ${existingPersonRole}`}>
+              {linkLoading ? (
+                <p className="text-sm text-slate-500">Searching…</p>
+              ) : !linkChoices?.success ? (
+                <p className="text-sm text-rose-700">Unable to load existing people.</p>
+              ) : (
+                <PersonChoiceList
+                  people={linkChoices.data.items.filter(person =>
+                    person.id !== selectedPersonId &&
+                    (relationshipMode !== 'child_of' || person.id !== secondParentId)
+                  )}
+                  selectedId={existingPerson?.id || ''}
+                  onSelect={id => {
+                    setExistingPerson(linkChoices.data.items.find(person => person.id === id) || null);
+                    setError(null);
+                  }}
+                />
+              )}
             </div>
-            {linkChoices?.success && linkChoices.data.totalPages > 1 && <div className="mt-2 flex items-center justify-between text-xs"><button type="button" disabled={existingPage <= 1} onClick={() => setExistingPage(p => p-1)}>Previous</button><span>Page {existingPage} of {linkChoices.data.totalPages}</span><button type="button" disabled={existingPage >= linkChoices.data.totalPages} onClick={() => setExistingPage(p => p+1)}>Next</button></div>}
-            {existingPerson && <div className="mt-4"><SelectedPersonCard person={existingPerson} label="Person to link" /></div>}
-            {selectedPerson && existingPerson && <p className="mt-4 rounded-lg bg-slate-50 p-3 text-sm">Link {displayName(existingPerson)} as {relationshipMode === 'parent_of' ? 'parent' : relationshipMode === 'spouse_of' ? 'spouse' : 'child'} of {displayName(selectedPerson)}{relationshipMode === 'child_of' && secondParent ? ' and child of ' + displayName(secondParent) : ''}. Existing profiles and other relationships are preserved.</p>}
-            <button type="button" disabled={isSubmitting || !existingPerson || !selectedPerson || existingPerson.id === selectedPersonId || (relationshipMode === 'child_of' && existingPerson.id === secondParentId)} onClick={handleLink} className="mt-4 w-full rounded-lg bg-maroon-700 px-4 py-3 text-sm font-medium text-white disabled:opacity-50">{isSubmitting ? 'Linking…' : 'Link selected person'}</button>
+            {linkChoices?.success && linkChoices.data.totalPages > 1 && (
+              <div className="mt-2 flex items-center justify-between text-xs">
+                <button type="button" disabled={existingPage <= 1} onClick={() => setExistingPage(page => page - 1)}>Previous</button>
+                <span>Page {existingPage} of {linkChoices.data.totalPages}</span>
+                <button type="button" disabled={existingPage >= linkChoices.data.totalPages} onClick={() => setExistingPage(page => page + 1)}>Next</button>
+              </div>
+            )}
+            {existingPerson && (
+              <div className="mt-4" role="status" aria-live="polite">
+                <SelectedPersonCard person={existingPerson} label={`Selected ${existingPersonRole} to link`} />
+              </div>
+            )}
+            <div className="mt-4 border-t border-slate-200 pt-4">
+              {canSaveExistingRelationship && existingPerson && selectedPerson ? (
+                <p className="rounded-lg border border-emerald-200 bg-emerald-50/60 p-3 text-sm leading-6 text-slate-700">
+                  <span className="block font-semibold text-emerald-900">Ready to save this relationship</span>
+                  {relationshipMode === 'child_of'
+                    ? `${displayName(existingPerson)} will be recorded as the child of ${displayName(selectedPerson)}${secondParent ? ` and ${displayName(secondParent)}` : ''}.`
+                    : relationshipMode === 'parent_of'
+                      ? `${displayName(existingPerson)} will be recorded as a parent of ${displayName(selectedPerson)}.`
+                      : `${displayName(existingPerson)} will be recorded as the spouse of ${displayName(selectedPerson)}.`}
+                  {' '}No duplicate profiles will be created.
+                </p>
+              ) : (
+                <p id="existing-person-selection-hint" role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-900">
+                  {existingPerson && existingPerson.id === selectedPersonId
+                    ? 'Choose a different person. Someone cannot be linked to themselves.'
+                    : existingPerson && relationshipMode === 'child_of' && existingPerson.id === secondParentId
+                      ? 'Choose a different child. A child cannot also be Parent 2.'
+                      : `Select the existing ${existingPersonRole} from the list above to enable saving.`}
+                </p>
+              )}
+              <button
+                type="button"
+                disabled={isSubmitting || !canSaveExistingRelationship}
+                aria-describedby={!canSaveExistingRelationship ? 'existing-person-selection-hint' : undefined}
+                onClick={handleLink}
+                className="mt-3 w-full rounded-lg bg-maroon-700 px-4 py-3 text-sm font-semibold text-white transition hover:bg-maroon-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-maroon-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500"
+              >
+                {isSubmitting ? 'Saving relationship…' : 'Save relationship'}
+              </button>
+            </div>
           </Card> : <PersonForm
             onSubmit={handleSubmit}
             onCancel={() => router.back()}
