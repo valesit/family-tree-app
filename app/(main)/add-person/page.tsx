@@ -73,6 +73,7 @@ function AddPersonContent() {
   const searchParams = useSearchParams();
 
   const parentIdParam = searchParams.get('parentId');
+  const suggestedSecondParentParam = searchParams.get('suggestedSecondParentId');
   const spouseIdParam = searchParams.get('spouseId');
   const childIdParam = searchParams.get('childId');
 
@@ -506,13 +507,22 @@ function AddPersonContent() {
                       onClick={() => setSecondParentId('')}
                     />
 
+                    {suggestedSecondParentParam &&
+                      spouseSuggestions.some((spouse) => spouse.id === suggestedSecondParentParam) && (
+                        <p className="rounded-lg border border-[#b8d8ca] bg-[#edf7f1] px-3 py-2 text-xs leading-5 text-[#14564f]" role="note">
+                          This family branch suggests the spouse shown below as Parent 2.
+                          Select that person to confirm parentage before saving.
+                          No second parent is added automatically.
+                        </p>
+                      )}
+
                     {spouseSuggestions.map((spouse) => (
                       <ParentOption
                         key={spouse.id}
                         active={secondParentId === spouse.id}
                         title={displayName(spouse)}
                         subtitle={`${spouse.relationshipLabel} of ${displayName(selectedPerson)}${
-                          spouse.isCurrentSpouse ? ' · suggested' : ''
+                          spouse.id === suggestedSecondParentParam ? ' · from selected family branch' : spouse.isCurrentSpouse ? ' · suggested' : ''
                         }`}
                         person={spouse}
                         onClick={() => setSecondParentId(spouse.id)}
