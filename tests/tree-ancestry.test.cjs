@@ -77,6 +77,85 @@ test('Richard and Mercy retain independent ancestry after adding grandparents', 
   assert.ok(directory.find((p) => p.id === 'richard').parentNames.some((n) => n.includes('Grandpa')));
 });
 
+
+test('Grandpa Sithole displays a newly linked spouse without inventing a parent', () => {
+  const people = [
+    person('richard', 'Richard'), person('mercy', 'Mercy'),
+    person('grandpa', 'Grandpa'), person('grandma', 'Grandma'),
+    person('greatpa', 'Great Pa'), person('grandmasParent', 'Grandmas Parent'),
+  ];
+  const relationships = [
+    spouse('richard', 'mercy'),
+    parent('grandpa', 'richard'),
+    parent('greatpa', 'grandpa'),
+    spouse('grandpa', 'grandma'),
+    parent('grandmasParent', 'grandma'),
+  ];
+  const tree = buildCollaborativeFamilyTree('richard', people, relationships);
+  assert.equal(tree.parents.length, 1, 'the spouse is not inferred to be Richard\'s parent');
+  const grandpa = tree.parents[0];
+  assert.equal(grandpa.id, 'grandpa');
+  assert.equal(grandpa.parents[0].id, 'greatpa');
+  assert.equal(grandpa.spouses.length, 1, 'the ancestor card includes the linked wife');
+  assert.equal(grandpa.spouse.id, 'grandma');
+  assert.equal(grandpa.spouses[0].parents[0].id, 'grandmasParent',
+    'the wife\'s own ancestors remain available for exploration');
+  assert.deepEqual([...collectTreeNodeIds(tree)].sort(), people.map((p) => p.id).sort());
+
+  const directory = flattenTree(tree);
+  assert.equal(directory.length, people.length);
+  assert.ok(directory.find((p) => p.id === 'grandpa').spouseNames.includes('Grandma Sithole'));
+  assert.ok(directory.find((p) => p.id === 'grandma').spouseNames.includes('Grandpa Sithole'));
+  assert.deepEqual([...directory.find((p) => p.id === 'richard').parentNames], ['Grandpa Sithole'],
+    'marriage does not create a parent-child link');
+  assert.deepEqual([...directory.find((p) => p.id === 'grandma').parentNames], ['Grandmas Parent Sithole']);
+});
+
+test('two explicitly recorded ancestor parents can be displayed once as a couple', () => {
+  const people = [
+    person('richard', 'Richard'), person('grandpa', 'Grandpa'),
+    person('grandma', 'Grandma'), person('grandpasParent', 'Grandpas Parent'),
+    person('grandmasParent', 'Grandmas Parent'),
+  ];
+  const tree = buildCollaborativeFamilyTree('richard', people, [
+    parent('grandpa', 'richard'), parent('grandma', 'richard'),
+    spouse('grandpa', 'grandma'),
+    parent('grandpasParent', 'grandpa'), parent('grandmasParent', 'grandma'),
+  ]);
+  assert.equal(tree.parents.length, 2, 'both explicit parent links are preserved');
+  assert.equal(tree.parents[0].spouses[0].id, 'grandma');
+  assert.equal(tree.parents[0].spouses[0].parents[0].id, 'grandmasParent');
+  assert.equal(tree.parents[1].parents[0].id, 'grandmasParent');
+  const directory = flattenTree(tree);
+  assert.deepEqual(
+    [...directory.find((p) => p.id === 'richard').parentNames].sort(),
+    ['Grandma Sithole', 'Grandpa Sithole'].sort()
+  );
+  const source = fs.readFileSync('components/tree/TreeNode.tsx', 'utf8');
+  assert.match(source, /const representedAsSpouse = new Set<string>\(\)/);
+  assert.match(source, /visibleParents\.map\(\(parent\)/);
+  assert.match(source, /parentIds\.has\(spouse\.id\)/);
+});
+
+test('an ancestor retains multiple recorded spouse marriages', () => {
+  const people = [
+    person('richard', 'Richard'), person('grandpa', 'Grandpa'),
+    person('spouse1', 'First Spouse'), person('spouse2', 'Second Spouse'),
+  ];
+  const tree = buildCollaborativeFamilyTree('richard', people, [
+    parent('grandpa', 'richard'),
+    spouse('grandpa', 'spouse1'),
+    spouse('spouse2', 'grandpa'),
+  ]);
+  assert.deepEqual(
+    [...tree.parents[0].spouses.map((s) => s.id)],
+    ['spouse1', 'spouse2'],
+    'ancestor multi-marriage ordering matches ordinary tree nodes'
+  );
+  assert.equal(tree.parents[0].spouses[0].marriageOrder, 1);
+  assert.equal(tree.parents[0].spouses[1].marriageOrder, 2);
+});
+
 test('a newly added parent never replaces the other spouse ancestry', () => {
   const people = [person('richard','Richard'), person('mercy','Mercy'),
     person('richardParent','Richards Father'),person('mercyParent','Mercys Father')];

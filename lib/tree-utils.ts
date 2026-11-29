@@ -463,6 +463,22 @@ export function flattenTree(tree: TreeNode | null): PersonFlat[] {
       const parentRec = ensure(parent, generation - 1, [], []);
       if (!childRec.parentIds.includes(parent.id)) childRec.parentIds.push(parent.id);
       if (!parentRec.childIds.includes(child.id)) parentRec.childIds.push(child.id);
+
+      // Keep ancestor-only couples indexed just like descendant couples. A
+      // spouse is a partner, not automatically a parent of the child above.
+      const ancestorSpouses = [
+        ...(parent.spouses ?? []),
+        ...(parent.spouse && !(parent.spouses ?? []).some((s) => s.id === parent.spouse!.id)
+          ? [parent.spouse]
+          : []),
+      ];
+      for (const spouse of ancestorSpouses) {
+        const spouseRec = ensure(spouse, generation - 1, [], []);
+        if (!parentRec.spouseIds.includes(spouse.id)) parentRec.spouseIds.push(spouse.id);
+        if (!spouseRec.spouseIds.includes(parent.id)) spouseRec.spouseIds.push(parent.id);
+        indexMissingParents(spouse, generation - 1, new Set([...path, parent.id, spouse.id]));
+      }
+
       indexMissingParents(parent, generation - 1, new Set([...path, parent.id]));
     }
   };

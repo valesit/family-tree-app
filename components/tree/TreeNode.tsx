@@ -163,6 +163,19 @@ function MissingAncestors({
 }: { person: TreeNodeType } & Omit<TreeNodeProps, 'node' | 'isRoot'>) {
   if (!person.parents?.length) return null;
 
+  // Both explicit parents can also be married to each other. Keep both parent
+  // relationships in the data, but show their shared household once rather
+  // than drawing the same two people twice as separate ancestor cards.
+  const parentIds = new Set(person.parents.map((parent) => parent.id));
+  const representedAsSpouse = new Set<string>();
+  const visibleParents = person.parents.filter((parent) => {
+    if (representedAsSpouse.has(parent.id)) return false;
+    for (const spouse of parent.spouses ?? (parent.spouse ? [parent.spouse] : [])) {
+      if (parentIds.has(spouse.id)) representedAsSpouse.add(spouse.id);
+    }
+    return true;
+  });
+
   return (
     <div className="flex flex-col items-center" aria-label={`Parents of ${person.name}`}>
       {nodeProps.level >= 0 && (
@@ -171,7 +184,7 @@ function MissingAncestors({
         </span>
       )}
       <div className="flex items-end gap-4">
-        {person.parents.map((parent) => (
+        {visibleParents.map((parent) => (
           <TreeNode
             key={parent.id}
             {...nodeProps}

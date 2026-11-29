@@ -185,6 +185,19 @@ export function buildCollaborativeFamilyTree(
   }
 
   function ancestorNode(person: PersonWithRelations): TreeNode {
+    // Ancestors must carry their real spouse relationships too. The ordinary
+    // descendant builder already does this; omitting them here left a spouse
+    // visible in the directory but absent beside an ancestor on the canvas.
+    const spouseNodes = spouseRelationsFor(person.id)
+      .map((relationship, index) => {
+        const spouseId = relationship.spouse1Id === person.id
+          ? relationship.spouse2Id
+          : relationship.spouse1Id;
+        const spousePerson = spouseId ? personMap.get(spouseId) : undefined;
+        return spousePerson ? toSpouseNode(spousePerson, relationship, index + 1) : null;
+      })
+      .filter((spouse): spouse is SpouseNode => spouse !== null);
+
     return {
       id: person.id,
       name: `${person.firstName} ${person.lastName}`,
@@ -196,6 +209,10 @@ export function buildCollaborativeFamilyTree(
       profileImage: person.profileImage?.url,
       isLiving: person.isLiving,
       isVerified: person.isVerified ?? true,
+      ...(spouseNodes.length > 0 ? {
+        spouse: spouseNodes[0],
+        spouses: spouseNodes,
+      } : {}),
       attributes: {
         birthYear: person.birthDate
           ? String(person.birthDate.getFullYear()) : undefined,
@@ -225,6 +242,17 @@ export function buildCollaborativeFamilyTree(
         nextPath.add(parentId);
         const grandparents = missingAncestors(parentId, ancestorDepth + 1, nextPath);
         if (grandparents.length > 0) parent.parents = grandparents;
+
+        // A spouse attached to an ancestor can also have their own recorded
+        // ancestral branch. Preserve it for the optional spouse ancestry
+        // explorer, without assuming the spouse is this child's parent.
+        for (const spouse of parent.spouses ?? []) {
+          if (nextPath.has(spouse.id) || displayedIds.has(spouse.id)) continue;
+          const spousePath = new Set(nextPath);
+          spousePath.add(spouse.id);
+          const spouseParents = missingAncestors(spouse.id, ancestorDepth + 1, spousePath);
+          if (spouseParents.length > 0) spouse.parents = spouseParents;
+        }
         return parent;
       })
       .filter((parent): parent is TreeNode => parent !== null);
