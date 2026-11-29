@@ -169,7 +169,7 @@ test('compact primary marriage groups both recorded parents and keeps controls o
 test('other connection and export modes retain independent spouse cards and normal connectors', () => {
   const source = fs.readFileSync('components/tree/TreeNode.tsx', 'utf8');
   assert.match(source, /!exportMode && ancestryMode === 'primary'/);
-  assert.match(source, /\{compactMarriageView \? \(/);
+  assert.match(source, /\} : compactMarriageView \? \(/);
   assert.match(source, /<span className="text-\[11px\] font-semibold">Spouses<\/span>/);
   assert.match(source, /<ExplicitAncestorConnector/);
   assert.match(source, /<MissingAncestors person=\{person\}/);
@@ -194,7 +194,7 @@ test('main Primary Family tree groups Grandpa descendants by recorded marriage, 
     'All Connections and single-spouse view retain the established renderer');
 
   assert.match(familyTree, /groupedRoot = ancestryMode === 'primary'/);
-  assert.match(familyTree, /if \(!\(groupedRoot && n\.id === node\.id\)\)/);
+  assert.match(familyTree, /if \(!\(groupedRoot && n\.id === initialRootId\)\)/);
 });
 
 test('individual marriage groups can collapse independently and limit visible children', () => {
@@ -204,7 +204,7 @@ test('individual marriage groups can collapse independently and limit visible ch
   assert.match(source, /toggleMarriageGroup\(unit\.id\)/);
   assert.match(source, /toggleMarriageChildren\(unit\.id\)/);
   assert.match(source, /unit\.children\.slice\(0, 2\)/);
-  assert.match(source, /showAll \? unit\.spouseOnlyChildren/);
+  assert.match(source, /showAll\s*\?\s*unit\.spouseOnlyChildren/);
   assert.match(source, /aria-expanded=\{!collapsed\}/);
   assert.match(source, /aria-label=\{\`\$\{node\.firstName\} and \$\{unit\.spouse\.name\}/);
 });
