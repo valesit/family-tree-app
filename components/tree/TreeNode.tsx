@@ -358,6 +358,7 @@ export function TreeNode({
   const treeView = useTreeViewOptional();
   const [branchMenuFor, setBranchMenuFor] = useState<string | null>(null);
   const [collateralOpen, setCollateralOpen] = useState<boolean | null>(null);
+  const [focusedHouseholds, setFocusedHouseholds] = useState<string[]>([]);
 
   const exportLevelOk = typeof maxLevels !== 'number' || level + 1 < maxLevels;
   const hasChildren = Boolean(node.children?.length) && (!exportMode || exportLevelOk);
@@ -406,6 +407,17 @@ export function TreeNode({
   const compactMarriageView = !exportMode && ancestryMode === 'primary' &&
     Boolean(onExploreFamilyBranches) && hasMultipleSpouses;
   const collateralChildren = node.collateralChildren ?? [];
+  // Use only recorded parent IDs to allocate children to a household.
+  const householdChildren = Array.from(new Map([...(node.children ?? []), ...collateralChildren].map(child => [child.id, child])).values());
+  const assignedChildren = new Set<string>();
+  const households = allSpouses.map(spouse => {
+    const children = householdChildren.filter(child => !assignedChildren.has(child.id) && child.parentIds?.includes(spouse.id));
+    children.forEach(child => assignedChildren.add(child.id));
+    return { id: spouse.id, spouse, children };
+  });
+  const otherHouseholdChildren = householdChildren.filter(child => !assignedChildren.has(child.id));
+  const adaptiveHouseholds = !exportMode && hasMultipleSpouses && !node.lineageChild;
+
   // A couple of newly added siblings should be visible immediately. Large
   // extended branches stay compact until the visitor chooses to expand them.
   const showCollateralChildren = exportMode ||
@@ -675,6 +687,65 @@ export function TreeNode({
 
     return <MissingAncestors person={person} {...ancestorProps} />;
   };
+
+  if (adaptiveHouseholds) {
+    const groups = [
+      ...households.map(unit => ({ ...unit, label: unit.spouse.name })),
+      ...(otherHouseholdChildren.length ? [{ id: 'other', spouse: null, children: otherHouseholdChildren, label: 'Other recorded children' }] : []),
+    ];
+    return (
+      <div className="flex flex-col items-center" data-adaptive-households={node.id}>
+        {ancestryFor(node)}
+        <PersonCard person={node} />
+        <div className="h-7 w-px bg-[#8eafa4]" aria-hidden />
+        <div className="mb-3 flex items-center gap-3 text-xs text-[#52615c]">
+          <span>Households</span>
+          <button type="button" className="rounded-full border border-[#d5e3dc] bg-white px-3 py-1.5" onClick={() => setFocusedHouseholds([])}>Show all households</button>
+        </div>
+        <div className="flex items-start gap-5">
+          {groups.map(group => {
+            const active = focusedHouseholds.length === 0 || focusedHouseholds.includes(group.id);
+            const focus = (compare: boolean) => setFocusedHouseholds(current => {
+              if (!compare) return current.length === 1 && current[0] === group.id ? [] : [group.id];
+              const selected = current.length ? current : [group.id];
+              return selected.includes(group.id) ? selected.filter(id => id !== group.id) : [...selected, group.id];
+            });
+            return (
+              <section key={group.id} className={clsx("relative flex shrink-0 flex-col items-center rounded-xl border bg-[#fcf9f5] p-3", active ? "border-[#d9c9ba]" : "w-40 border-[#e4dbd2]")}>
+                <button type="button" aria-expanded={active} onClick={() => focus(false)} className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-2 text-left text-xs font-semibold text-[#651a1a]">
+                  <span>{group.label}<span className="block font-normal text-[#52615c]">{group.children.length} recorded children</span></span>
+                  {active ? <ChevronDown className="h-4 w-4 shrink-0" /> : <ChevronRight className="h-4 w-4 shrink-0" />}
+                </button>
+                {active && (
+                  <>
+                    {group.spouse && <PersonCard person={group.spouse} spouse />}
+                    <div className="mt-2 flex gap-2">
+                      <button type="button" className="rounded-full border border-[#d5e3dc] bg-white px-3 py-1 text-xs text-[#14564f]" onClick={() => setFocusedHouseholds([group.id])}>Focus household</button>
+                      {focusedHouseholds.length > 0 && <button type="button" className="rounded-full border border-[#d5e3dc] bg-white px-3 py-1 text-xs" onClick={() => focus(true)}>Remove focus</button>}
+                    </div>
+                    {group.children.length > 0 && <div className="mt-4 flex items-start gap-4 border-t border-[#8eafa4] pt-4">
+                      {group.children.map(child => (
+                        <div key={child.id} className="flex flex-col items-center">
+                          <p className="mb-2 max-w-[220px] text-center text-[10px] text-[#52615c]">
+                            {child.parentIds?.includes(node.id) && group.spouse && child.parentIds?.includes(group.spouse.id) ? 'Both parents recorded' : 'Recorded parent: ' + [node, ...allSpouses].filter(parent => child.parentIds?.includes(parent.id)).map(parent => parent.name).join(', ')}
+                          </p>
+                          <TreeNode {...ancestorProps} node={child} level={level + 1} toggleExpanded={id => {
+                            setFocusedHouseholds(current => current.includes(group.id) ? current : [group.id]);
+                            toggleExpanded(id);
+                          }} />
+                        </div>
+                      ))}
+                    </div>}
+                  </>
+                )}
+                {!active && <button type="button" className="mt-1 text-xs text-[#14564f] underline" onClick={() => focus(true)}>Compare</button>}
+              </section>
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="group/tree flex flex-col items-center">

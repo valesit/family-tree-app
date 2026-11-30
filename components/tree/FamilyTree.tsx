@@ -99,6 +99,8 @@ function FamilyTreeInner({
 
   const [isDragging, setIsDragging] = useState(false);
   const [expandedNodes, setExpandedNodes] = useState<Set<string>>(new Set());
+  const [resetVersion, setResetVersion] = useState(0);
+  const [compareBranches, setCompareBranches] = useState(false);
 
   /**
    * View state is intentionally independent from tree data. When a background
@@ -157,7 +159,7 @@ function FamilyTreeInner({
     const contentHeight = content.scrollHeight;
     if (width <= 0 || height <= 0 || contentWidth <= 0 || contentHeight <= 0) return;
 
-    const selectedId = chooseTreeFocusId(data);
+    const selectedId = data.id;
     const focusElement = Array.from(
       content.querySelectorAll<HTMLElement>('[data-lineage-person]')
     ).find((element) => element.dataset.lineagePerson === selectedId);
@@ -256,8 +258,10 @@ function FamilyTreeInner({
   const handleReset = useCallback(() => {
     userAdjustedViewRef.current = false;
     viewModeRef.current = 'readable';
-    handleReadableView();
-  }, [handleReadableView]);
+    setExpandedNodes(collectDefaultExpandedIds(data));
+    setResetVersion(version => version + 1);
+    window.requestAnimationFrame(() => window.requestAnimationFrame(handleReadableView));
+  }, [data, handleReadableView]);
 
   // Wheel zoom for desktop (mobile uses pinch). Attach once so data refreshes
   // never tear down/rebuild the gesture listener.
@@ -419,6 +423,20 @@ function FamilyTreeInner({
       if (newSet.has(nodeId)) {
         newSet.delete(nodeId);
       } else {
+        if (!compareBranches && data) {
+          const visited = new Set<string>();
+          const walk = (person: TreeNodeType) => {
+            if (visited.has(person.id)) return;
+            visited.add(person.id);
+            const siblings = [...(person.children ?? []), ...(person.collateralChildren ?? [])];
+            if (siblings.some(child => child.id === nodeId)) {
+              siblings.forEach(child => { if (child.id !== nodeId) newSet.delete(child.id); });
+            }
+            siblings.forEach(walk);
+          };
+          walk(data);
+          (data.disconnectedBranches ?? []).forEach(walk);
+        }
         newSet.add(nodeId);
       }
       return newSet;
@@ -478,6 +496,7 @@ function FamilyTreeInner({
         >
           <div className="flex flex-col items-center gap-12">
           <TreeNode
+            key={`${data.id}:${resetVersion}`}
             node={data}
             onNodeClick={onNodeClick}
             onAddChild={readOnly ? undefined : onAddChild}
@@ -500,7 +519,7 @@ function FamilyTreeInner({
               <div className="flex items-start justify-center gap-12">
                 {data.disconnectedBranches.map(branch => (
           <TreeNode
-            key={branch.id}
+            key={`${branch.id}:${resetVersion}`}
             node={branch}
             onNodeClick={onNodeClick}
             onAddChild={readOnly ? undefined : onAddChild}
@@ -525,6 +544,9 @@ function FamilyTreeInner({
       </div>
 
       {!!data.disconnectedBranches?.length && <div data-tree-controls className="absolute right-3 top-3 z-10 max-w-[240px] rounded-lg border border-amber-200 bg-white p-3 text-xs shadow-sm"><p className="font-medium text-slate-800">{data.disconnectedBranches.length} disconnected branch(es) preserved</p><button type="button" className="mt-1 text-maroon-700 underline" onClick={handleManualFit}>Fit all branches on screen</button></div>}
+      <div data-tree-controls className="absolute right-3 bottom-3 z-10 rounded-lg border border-[#d5e3dc] bg-white px-3 py-2 text-xs shadow-sm">
+        <label className="flex items-center gap-2"><input type="checkbox" checked={compareBranches} onChange={event => setCompareBranches(event.target.checked)} /> Compare branches</label>
+      </div>
       <TreeControls
         onZoomIn={handleZoomIn}
         onZoomOut={handleZoomOut}
