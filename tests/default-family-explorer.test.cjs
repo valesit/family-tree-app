@@ -120,7 +120,7 @@ test('homepage uses the explorer and shows profiles on desktop and mobile', () =
   assert.match(home, /useState<'explorer' \| 'classic'>\('explorer'\)/);
   assert.match(home, /<FamilyExplorer/);
   assert.match(home, /<FamilyTree/);
-  assert.match(home, /!(activeView === 'tree' && treeDisplayMode === 'explorer') && 'xl:hidden'/,
+  assert.ok(home.includes("!(activeView === 'tree' && treeDisplayMode === 'explorer') && 'xl:hidden'"),
     'profile details must still open on desktops without the old side panel');
   assert.match(home, /handleExplorerAddChild/);
   assert.match(home, /<FamilyGallerySection/,
