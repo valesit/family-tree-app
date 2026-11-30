@@ -7,6 +7,7 @@ import useSWR from 'swr';
 import { FamilyTree, ExpandedTreeView } from '@/components/tree';
 import { SpouseAncestryPanel } from '@/components/tree/SpouseAncestryPanel';
 import { FamilyBranchesView } from '@/components/tree/FamilyBranchesView';
+import { FamilyExplorer } from '@/components/tree/FamilyExplorer';
 import type { AncestryDisplayMode } from '@/components/tree/spouse-ancestry';
 import { CanonicalRootPrompt } from '@/components/tree/CanonicalRootPrompt';
 import { TreeArchiveRestore } from '@/components/tree/TreeArchiveRestore';
@@ -114,6 +115,8 @@ export default function TreePage() {
 
   /** Active main view. Tabs are only shown when authenticated. */
   const [activeView, setActiveView] = useState<'tree' | 'list' | 'directory'>('tree');
+  /** Approved family-branch explorer is the default; Classic Tree stays optional. */
+  const [treeDisplayMode, setTreeDisplayMode] = useState<'explorer' | 'classic'>('explorer');
   /** Export dialog visibility (Tree tab only). */
   const [isExportOpen, setIsExportOpen] = useState(false);
   /** Live capture target for "Match what's on screen" PNG/PDF export. */
@@ -565,6 +568,33 @@ export default function TreePage() {
           )}
 
           {activeView === 'tree' && (
+            <div className="flex shrink-0 items-center gap-1 border-b border-[#d6e5de] bg-white px-3 py-2 sm:px-6" role="group" aria-label="Family tree presentation">
+              <button
+                type="button"
+                aria-pressed={treeDisplayMode === 'explorer'}
+                onClick={() => { setTreeDisplayMode('explorer'); setSelectedFamilyBranchId(null); }}
+                className={clsx(
+                  'min-h-9 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#14635b] sm:text-sm',
+                  treeDisplayMode === 'explorer' ? 'bg-[#e7f3ef] text-[#14564f]' : 'text-[#52615c] hover:bg-[#f3f8f5]'
+                )}
+              >
+                Family Explorer
+              </button>
+              <button
+                type="button"
+                aria-pressed={treeDisplayMode === 'classic'}
+                onClick={() => setTreeDisplayMode('classic')}
+                className={clsx(
+                  'min-h-9 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#14635b] sm:text-sm',
+                  treeDisplayMode === 'classic' ? 'bg-[#e7f3ef] text-[#14564f]' : 'text-[#52615c] hover:bg-[#f3f8f5]'
+                )}
+              >
+                Classic Tree
+              </button>
+            </div>
+          )}
+
+          {activeView === 'tree' && treeDisplayMode === 'classic' && (
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#d6e5de] bg-white px-3 py-2 sm:px-6">
               <div className="inline-flex rounded-lg border border-[#c7dcd1] bg-[#f3f8f5] p-0.5" role="group" aria-label="Family ancestry display">
                 <button
@@ -596,7 +626,8 @@ export default function TreePage() {
             </div>
           )}
 
-          {/* Tree view (always rendered; hidden when not active so re-mount cost is avoided) */}
+          {/* The approved family-branches presentation is the default tree.
+              Classic pan-and-zoom remains available without changing relationships. */}
           <div
             ref={liveCanvasRef}
             className={clsx(
@@ -604,17 +635,28 @@ export default function TreePage() {
               activeView !== 'tree' && 'hidden'
             )}
           >
-            <FamilyTree
-              data={tree}
-              onNodeClick={handleNodeClick}
-              onAddChild={handleAddChild}
-              onAddSpouse={handleAddSpouse}
-              onAddParent={handleAddParent}
-              onViewBirthFamily={handleViewBirthFamily}
-              ancestryMode={ancestryMode}
-              onOpenSpouseAncestry={openSpouseAncestry}
-              onExploreFamilyBranches={openFamilyBranches}
-            />
+            {treeDisplayMode === 'explorer' ? (
+              tree && (
+                <FamilyExplorer
+                  key={tree.id}
+                  tree={tree}
+                  onPersonClick={openPersonModal}
+                  onAddChild={isAuthenticated ? handleFamilyBranchAddChild : undefined}
+                />
+              )
+            ) : (
+              <FamilyTree
+                data={tree}
+                onNodeClick={handleNodeClick}
+                onAddChild={handleAddChild}
+                onAddSpouse={handleAddSpouse}
+                onAddParent={handleAddParent}
+                onViewBirthFamily={handleViewBirthFamily}
+                ancestryMode={ancestryMode}
+                onOpenSpouseAncestry={openSpouseAncestry}
+                onExploreFamilyBranches={openFamilyBranches}
+              />
+            )}
           </div>
 
           {activeView === 'list' && (
@@ -641,7 +683,9 @@ export default function TreePage() {
         {/* Family overview — right on desktop, below on mobile, collapsible on &lt;lg via mobileOverviewOpen */}
         <div className={clsx(
           'order-2 min-h-0 w-full min-w-0 shrink-0 flex-col border-t border-[#d6e5de] bg-white lg:order-2 lg:h-full lg:max-h-none lg:shrink-0 lg:min-h-0 lg:min-w-[220px] lg:flex-col lg:border-t-0 lg:border-l lg:border-[#d6e5de]',
-          selectedSpouseAncestry ? 'hidden lg:flex lg:w-[min(34%,28rem)]' : 'flex lg:w-1/5'
+          activeView === 'tree' && treeDisplayMode === 'explorer'
+            ? 'hidden'
+            : selectedSpouseAncestry ? 'hidden lg:flex lg:w-[min(34%,28rem)]' : 'flex lg:w-1/5'
         )}>
           {selectedSpouseAncestry ? (
             <SpouseAncestryPanel
