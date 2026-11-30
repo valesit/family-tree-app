@@ -129,7 +129,7 @@ export function FamilyExplorer({ tree, onPersonClick, onAddChild }: FamilyExplor
     const needle = query.trim().toLocaleLowerCase();
     if (!needle) return [];
     return Array.from(index.people.values())
-      .filter(person => (person.name + ' ' + (person.maidenName ?? '')).toLocaleLowerCase().includes(needle))
+      .filter(person => person.name.toLocaleLowerCase().includes(needle))
       .sort((a, b) => a.name.localeCompare(b.name))
       .slice(0, 12);
   }, [index, query]);
