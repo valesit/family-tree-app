@@ -111,3 +111,29 @@ test('search supports hidden branches and returns focus without mutating relatio
   assert.match(explorer, /onAddChild\(anchor\.id, unit\.spouse\.id\)/);
   assert.doesNotMatch(explorer, /fetch\(['"]\/api\/relationships/);
 });
+
+
+test('homepage uses the explorer and shows profiles on desktop and mobile', () => {
+  const home = fs.readFileSync('app/page.tsx', 'utf8');
+  assert.match(home, /import \{ FamilyExplorer \}/);
+  assert.match(home, /treeDisplayMode, setTreeDisplayMode/);
+  assert.match(home, /useState<'explorer' \| 'classic'>\('explorer'\)/);
+  assert.match(home, /<FamilyExplorer/);
+  assert.match(home, /<FamilyTree/);
+  assert.match(home, /!(activeView === 'tree' && treeDisplayMode === 'explorer') && 'xl:hidden'/,
+    'profile details must still open on desktops without the old side panel');
+  assert.match(home, /handleExplorerAddChild/);
+  assert.match(home, /<FamilyGallerySection/,
+    'homepage gallery is untouched');
+});
+
+test('family-specific tree route uses the same default without removing Classic Tree', () => {
+  const familyPage = fs.readFileSync('app/(main)/tree/[familyId]/page.tsx', 'utf8');
+  assert.match(familyPage, /useState<'explorer' \| 'classic'>\('explorer'\)/);
+  assert.match(familyPage, /const viewToggle =/);
+  assert.match(familyPage, /<FamilyExplorer/);
+  assert.match(familyPage, /<FamilyTree/);
+  assert.match(familyPage, /onPersonClick=\{\(id\) => \{ void openPersonDetails\(id\); \}\}/);
+  assert.match(familyPage, /handleExplorerAddChild/);
+  assert.match(familyPage, /<TreeArchiveRestore/);
+});
