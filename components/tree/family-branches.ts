@@ -139,3 +139,36 @@ export function getFamilyBranchGroups(
     selectedLineChildId: selectedLineChild(index, ancestorId, selectedRootId),
   };
 }
+
+
+/**
+ * Find the shortest recorded descendant trail to a person, including children
+ * linked to one spouse only. The navigation path is visual state, not parentage.
+ * Unconnected people return null and can still be opened directly by search.
+ */
+export function findFamilyLinePath(
+  index: FamilyIndex,
+  rootId: string,
+  targetId: string
+): string[] | null {
+  if (!index.people.has(rootId) || !index.people.has(targetId)) return null;
+  const paths: string[][] = [[rootId]];
+  const visited = new Set<string>();
+  for (let cursor = 0; cursor < paths.length; cursor++) {
+    const path = paths[cursor];
+    const currentId = path[path.length - 1];
+    if (currentId === targetId) return path;
+    if (visited.has(currentId)) continue;
+    visited.add(currentId);
+    const family = getFamilyBranchGroups(index, currentId, rootId);
+    if (!family) continue;
+    const children = [
+      ...family.units.flatMap(unit => [...unit.children, ...unit.spouseOnlyChildren]),
+      ...family.otherChildren,
+    ];
+    for (const child of children) {
+      if (!visited.has(child.id)) paths.push([...path, child.id]);
+    }
+  }
+  return null;
+}
