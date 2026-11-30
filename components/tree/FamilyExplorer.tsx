@@ -157,8 +157,13 @@ export function FamilyExplorer({ tree, onPersonClick, onAddChild }: FamilyExplor
   };
 
   useEffect(() => {
-    contentRef.current?.scrollTo({ top: 0, behavior: 'instant' });
+    contentRef.current?.scrollTo({ top: 0, behavior: 'auto' });
   }, [currentId]);
+
+  // A concurrently deleted or unlinked person must never strand navigation.
+  useEffect(() => {
+    if (!index.people.has(currentId)) setPath([rootId]);
+  }, [index, currentId, rootId]);
 
   useEffect(() => {
     if (!searchOpen) return;
@@ -191,7 +196,7 @@ export function FamilyExplorer({ tree, onPersonClick, onAddChild }: FamilyExplor
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 flex-col gap-1">
             <div className="flex flex-wrap items-center gap-2 text-xs">
-              {!isRoot && (
+              {!isRoot && path.length > 1 && (
                 <button
                   type="button"
                   onClick={() => setPath(path.slice(0, -1))}
@@ -324,7 +329,8 @@ export function FamilyExplorer({ tree, onPersonClick, onAddChild }: FamilyExplor
           </div>
 
           {units.length > 0 && (
-            <div className="flex snap-x snap-mandatory items-start gap-4 overflow-x-auto pb-5 lg:justify-center">
+            <div className="w-full overflow-x-auto pb-5">
+              <div className="mx-auto flex w-max min-w-full snap-x snap-mandatory items-start justify-center gap-4">
               {units.map((unit, i) => (
                 <article
                   key={unit.id}
@@ -391,6 +397,7 @@ export function FamilyExplorer({ tree, onPersonClick, onAddChild }: FamilyExplor
                   )}
                 </article>
               ))}
+              </div>
             </div>
           )}
 
