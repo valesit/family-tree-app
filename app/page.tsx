@@ -32,6 +32,7 @@ import {
 } from 'lucide-react';
 
 import { FamilyTree } from '@/components/tree';
+import { FamilyExplorer } from '@/components/tree/FamilyExplorer';
 import { CanonicalRootPrompt } from '@/components/tree/CanonicalRootPrompt';
 import { FamilyGallerySection } from '@/components/gallery';
 import { PageScrollNav } from '@/components/shared';
@@ -126,6 +127,7 @@ export default function HomePage() {
   const isAuthenticated = status === 'authenticated';
 
   const [activeView, setActiveView] = useState<'tree' | 'list' | 'directory'>('tree');
+  const [treeDisplayMode, setTreeDisplayMode] = useState<'explorer' | 'classic'>('explorer');
   const [selectedPerson, setSelectedPerson] = useState<PersonWithRelations | null>(null);
   const [selectedPersonLoading, setSelectedPersonLoading] = useState(false);
   const [profileOpenMobile, setProfileOpenMobile] = useState(false);
@@ -233,6 +235,11 @@ export default function HomePage() {
   };
 
   const handleAddChild = (parentId: string) => routeToContribution(`/add-person?parentId=${parentId}`);
+  const handleExplorerAddChild = (parentId: string, suggestedSecondParentId?: string) => {
+    const url = '/add-person?parentId=' + encodeURIComponent(parentId) +
+      (suggestedSecondParentId ? '&suggestedSecondParentId=' + encodeURIComponent(suggestedSecondParentId) : '');
+    routeToContribution(url);
+  };
   const handleAddSpouse = (personId: string) => routeToContribution(`/add-person?spouseId=${personId}`);
   const handleAddParent = (childId: string) => routeToContribution(`/add-person?childId=${childId}`);
 
@@ -397,7 +404,29 @@ export default function HomePage() {
             </div>
             <div className="flex items-center gap-3">
               {activeView === 'tree' && (
-                <span className="hidden text-xs text-[#8b7d73] sm:inline">Drag to move · Scroll or pinch to zoom</span>
+                <>
+                  <div className="flex items-center gap-1 rounded-lg border border-[#d6e5de] bg-[#f3f8f5] p-0.5" role="group" aria-label="Family tree presentation">
+                    <button
+                      type="button"
+                      aria-pressed={treeDisplayMode === 'explorer'}
+                      onClick={() => setTreeDisplayMode('explorer')}
+                      className={clsx('min-h-9 rounded-md px-3 py-1.5 text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#14635b]', treeDisplayMode === 'explorer' ? 'bg-white text-[#14564f] shadow-sm' : 'text-[#52615c] hover:text-[#14564f]')}
+                    >
+                      Family Explorer
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={treeDisplayMode === 'classic'}
+                      onClick={() => setTreeDisplayMode('classic')}
+                      className={clsx('min-h-9 rounded-md px-3 py-1.5 text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#14635b]', treeDisplayMode === 'classic' ? 'bg-white text-[#14564f] shadow-sm' : 'text-[#52615c] hover:text-[#14564f]')}
+                    >
+                      Classic Tree
+                    </button>
+                  </div>
+                  {treeDisplayMode === 'classic' && (
+                    <span className="hidden text-xs text-[#8b7d73] sm:inline">Drag to move · Scroll or pinch to zoom</span>
+                  )}
+                </>
               )}
               <Link href={treeExploreHref} className="inline-flex items-center gap-1.5 rounded-lg border border-[#e3d8cf] bg-white px-3 py-1.5 text-xs font-medium text-maroon-700 shadow-sm hover:bg-[#fffaf6]">
                 <Maximize2 className="h-3.5 w-3.5" />
@@ -406,8 +435,11 @@ export default function HomePage() {
             </div>
           </div>
 
-          <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_390px]">
-            <div className="relative h-[min(68dvh,680px)] min-h-[500px] overflow-hidden rounded-2xl border border-[#e6dcd3] bg-[#fffdf9] shadow-[0_18px_45px_-28px_rgba(74,46,32,0.28)]">
+          <div className={clsx('grid gap-4', !(activeView === 'tree' && treeDisplayMode === 'explorer') && 'xl:grid-cols-[minmax(0,1fr)_390px]')}>
+            <div className={clsx(
+              'relative min-h-[540px] overflow-hidden rounded-2xl border border-[#e6dcd3] bg-white shadow-[0_18px_45px_-28px_rgba(74,46,32,0.28)]',
+              activeView === 'tree' && treeDisplayMode === 'explorer' ? 'h-[min(78dvh,850px)]' : 'h-[min(68dvh,680px)]'
+            )}>
               {isLoading ? (
                 <div className="flex h-full items-center justify-center">
                   <div className="text-center text-[#7e7169]">
@@ -421,6 +453,13 @@ export default function HomePage() {
                 <PeopleListView people={flatPeople} extras={extrasMap} onPersonClick={handlePersonClick} />
               ) : activeView === 'directory' ? (
                 <PeopleDirectoryView people={flatPeople} extras={extrasMap} onPersonClick={handlePersonClick} />
+              ) : treeDisplayMode === 'explorer' && tree ? (
+                <FamilyExplorer
+                  key={tree.id}
+                  tree={tree}
+                  onPersonClick={handlePersonClick}
+                  onAddChild={isAuthenticated ? handleExplorerAddChild : undefined}
+                />
               ) : (
                 <FamilyTree
                   data={tree}
@@ -433,7 +472,7 @@ export default function HomePage() {
               )}
             </div>
 
-            <aside className="hidden xl:block">
+            <aside className={clsx('hidden', !(activeView === 'tree' && treeDisplayMode === 'explorer') && 'xl:block')}>
               <ProfilePanel
                 person={selectedPerson}
                 loading={selectedPersonLoading}
@@ -509,7 +548,7 @@ export default function HomePage() {
       <PageScrollNav />
 
       {profileOpenMobile && selectedPerson && (
-        <div className="fixed inset-0 z-[100] xl:hidden">
+        <div className={clsx('fixed inset-0 z-[100]', !(activeView === 'tree' && treeDisplayMode === 'explorer') && 'xl:hidden')}>
           <button type="button" className="absolute inset-0 bg-black/35 backdrop-blur-[2px]" aria-label="Close person details" onClick={() => setProfileOpenMobile(false)} />
           <div className="absolute inset-x-3 bottom-3 max-h-[82dvh] overflow-y-auto rounded-2xl bg-[#fffaf5] shadow-2xl sm:left-auto sm:right-4 sm:w-[390px]">
             <button type="button" onClick={() => setProfileOpenMobile(false)} className="absolute right-4 top-4 z-10 grid h-8 w-8 place-items-center rounded-full border border-[#e4d8ce] bg-[#fffdf9] text-[#6f5f56]" aria-label="Close">
