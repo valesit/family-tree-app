@@ -7,6 +7,7 @@ import useSWR from 'swr';
 import { TreeArchiveRestore } from '@/components/tree/TreeArchiveRestore';
 
 import { FamilyTree } from '@/components/tree';
+import { FamilyExplorer } from '@/components/tree/FamilyExplorer';
 import { Modal, Button, Card, Avatar } from '@/components/ui';
 import { PersonCard } from '@/components/person';
 import { NotablePersonsCarousel } from '@/components/notable';
@@ -123,6 +124,7 @@ export default function FamilyViewPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [leftPanelExpanded, setLeftPanelExpanded] = useState(false);
   const [rightPanelExpanded, setRightPanelExpanded] = useState(false);
+  const [treeDisplayMode, setTreeDisplayMode] = useState<'explorer' | 'classic'>('explorer');
   const [mobileOverviewOpen, setMobileOverviewOpen] = useState(false);
 
   const user = session?.user as SessionUser | undefined;
@@ -136,9 +138,9 @@ export default function FamilyViewPage() {
     revalidateOnFocus: false,
   });
 
-  const handleNodeClick = async (node: TreeNode) => {
+  const openPersonDetails = async (personId: string) => {
     try {
-      const response = await fetch(`/api/persons/${node.id}`);
+      const response = await fetch('/api/persons/' + encodeURIComponent(personId));
       const result = await response.json();
       if (result.success) {
         setSelectedPerson(result.data);
@@ -148,6 +150,7 @@ export default function FamilyViewPage() {
       console.error('Error fetching person:', error);
     }
   };
+  const handleNodeClick = (node: TreeNode) => { void openPersonDetails(node.id); };
 
   const handleAddChild = (parentId: string) => {
     if (!isAuthenticated) {
@@ -156,6 +159,35 @@ export default function FamilyViewPage() {
     }
     router.push(`/add-person?parentId=${parentId}`);
   };
+
+  const handleExplorerAddChild = (parentId: string, suggestedSecondParentId?: string) => {
+    const url = '/add-person?parentId=' + encodeURIComponent(parentId) +
+      (suggestedSecondParentId ? '&suggestedSecondParentId=' + encodeURIComponent(suggestedSecondParentId) : '');
+    router.push(isAuthenticated ? url : '/login?callbackUrl=' + encodeURIComponent(url));
+  };
+
+  const viewToggle = (
+    <div className="flex shrink-0 items-center gap-1 border-b border-[#d6e5de] bg-white px-3 py-2" role="group" aria-label="Family tree presentation">
+      <button
+        type="button"
+        aria-pressed={treeDisplayMode === 'explorer'}
+        onClick={() => setTreeDisplayMode('explorer')}
+        className={clsx(
+          'min-h-9 rounded-lg px-3 py-1.5 text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#14635b]',
+          treeDisplayMode === 'explorer' ? 'bg-[#e7f3ef] text-[#14564f]' : 'text-[#52615c] hover:bg-[#f3f8f5]'
+        )}
+      >Family Explorer</button>
+      <button
+        type="button"
+        aria-pressed={treeDisplayMode === 'classic'}
+        onClick={() => setTreeDisplayMode('classic')}
+        className={clsx(
+          'min-h-9 rounded-lg px-3 py-1.5 text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#14635b]',
+          treeDisplayMode === 'classic' ? 'bg-[#e7f3ef] text-[#14564f]' : 'text-[#52615c] hover:bg-[#f3f8f5]'
+        )}
+      >Classic Tree</button>
+    </div>
+  );
 
   const handleAddSpouse = (personId: string) => {
     if (!isAuthenticated) {
@@ -271,15 +303,25 @@ export default function FamilyViewPage() {
           </div>
         </div>
         
+        {viewToggle}
         {/* Full Tree Content */}
-        <div className="flex-1 relative">
-          <FamilyTree
-            data={tree}
-            onNodeClick={handleNodeClick}
-            onAddChild={handleAddChild}
-            onAddSpouse={handleAddSpouse}
-            onAddParent={handleAddParent}
-          />
+        <div className="flex-1 relative min-h-0">
+          {treeDisplayMode === 'explorer' && tree ? (
+            <FamilyExplorer
+              key={tree.id}
+              tree={tree}
+              onPersonClick={(id) => { void openPersonDetails(id); }}
+              onAddChild={isAuthenticated ? handleExplorerAddChild : undefined}
+            />
+          ) : (
+            <FamilyTree
+              data={tree}
+              onNodeClick={handleNodeClick}
+              onAddChild={handleAddChild}
+              onAddSpouse={handleAddSpouse}
+              onAddParent={handleAddParent}
+            />
+          )}
         </div>
 
         {/* Person Modal */}
@@ -349,18 +391,31 @@ export default function FamilyViewPage() {
               <Maximize2 className="h-4 w-4 text-slate-500" aria-hidden />
             </button>
           </div>
+          {viewToggle}
           <div className="relative min-h-[min(70dvh,640px)] flex-1 lg:min-h-0">
-            <FamilyTree
-              data={tree}
-              onNodeClick={handleNodeClick}
-              onAddChild={handleAddChild}
-              onAddSpouse={handleAddSpouse}
-              onAddParent={handleAddParent}
-            />
+            {treeDisplayMode === 'explorer' && tree ? (
+              <FamilyExplorer
+                key={tree.id}
+                tree={tree}
+                onPersonClick={(id) => { void openPersonDetails(id); }}
+                onAddChild={isAuthenticated ? handleExplorerAddChild : undefined}
+              />
+            ) : (
+              <FamilyTree
+                data={tree}
+                onNodeClick={handleNodeClick}
+                onAddChild={handleAddChild}
+                onAddSpouse={handleAddSpouse}
+                onAddParent={handleAddParent}
+              />
+            )}
           </div>
         </div>
 
-        <div className="order-2 flex min-h-0 w-full min-w-0 shrink-0 flex-col border-t border-slate-200 bg-slate-50 lg:order-2 lg:h-full lg:min-h-0 lg:min-w-0 lg:w-1/3 lg:max-w-[min(100%,32rem)] lg:shrink-0 lg:border-t-0 lg:border-l lg:border-slate-200">
+        <div className={clsx(
+          'order-2 min-h-0 w-full min-w-0 shrink-0 flex-col border-t border-slate-200 bg-slate-50 lg:order-2 lg:h-full lg:min-h-0 lg:min-w-0 lg:w-1/3 lg:max-w-[min(100%,32rem)] lg:shrink-0 lg:border-t-0 lg:border-l lg:border-slate-200',
+          treeDisplayMode === 'explorer' ? 'hidden' : 'flex'
+        )}>
           <button
             type="button"
             onClick={() => setMobileOverviewOpen((o) => !o)}
