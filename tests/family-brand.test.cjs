@@ -27,8 +27,8 @@ test('Sithole remains the site name even when the family tree is rooted elsewher
   assert.doesNotMatch(tree, /handleSaveFamilyName|handleStartEditFamilyName|Edit family name/);
 });
 
-test('heritage introduction recognizes all three surnames', () => {
-  assert.match(FAMILY_SITE_HERITAGE_COPY, /Sithole, Mutseyami, Tekeshe and related families/);
+test('heritage introduction recognizes all four surnames', () => {
+  assert.match(FAMILY_SITE_HERITAGE_COPY, /Sithole, Mutseyami, Tekeshe, Nyamavuvu and related families/);
   assert.match(FAMILY_SITE_HERITAGE_COPY, /future generations/);
   const homepage = fs.readFileSync('app/page.tsx', 'utf8');
   assert.match(homepage, /\{FAMILY_SITE_HERITAGE_COPY\}/);
