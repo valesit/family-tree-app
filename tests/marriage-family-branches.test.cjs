@@ -132,8 +132,9 @@ test('family branches interface retains an explicit back route and safe add-chil
   assert.match(explorer,/recorded parent-child links/);
   assert.match(node,/Explore family branches/);
   assert.match(node,/compactMarriageView/);
-  assert.match(page,/onExploreFamilyBranches=\{openFamilyBranches\}/);
-  assert.match(page,/onBack=\{backToPrimaryTree\}/);
+  assert.match(page,/rootCentric/);
+  assert.match(node,/groupClassicChildren\(node, node.children/);
+  assert.match(node,/groupClassicChildren\(node, collateralChildren/);
   assert.match(page,/suggestedSecondParentId/);
   assert.match(add,/No second parent is added automatically/);
   assert.match(add,/setSecondParentId\(''\)/);

@@ -71,23 +71,23 @@ test('accidental cycles in ancestor links cannot hang the explorer', () => {
   assert.equal(groups[0].people[0].id,'b');
 });
 
-test('tree view exposes both modes with an explicit return to the primary tree', () => {
+test('Classic Tree exposes equal ancestry controls with a neutral return to tree', () => {
   const page = fs.readFileSync('app/(main)/tree/page.tsx','utf8');
   const tree = fs.readFileSync('components/tree/TreeNode.tsx','utf8');
   const family = fs.readFileSync('components/tree/FamilyTree.tsx','utf8');
   const panel = fs.readFileSync('components/tree/SpouseAncestryPanel.tsx','utf8');
-  assert.match(page, /useState<AncestryDisplayMode>\('primary'\)/);
-  assert.match(page, /Back to Primary Tree|onBack=\{backToPrimaryTree\}/);
-  assert.match(page, /Primary Family/);
-  assert.match(page, /All Connections/);
+  assert.match(page, /\[showExtendedAncestry, setShowExtendedAncestry\] = useState\(false\)/);
+  assert.match(page, /onBack=\{backToTree\}/);
+  assert.doesNotMatch(page, /Primary Family/);
+  assert.match(page, /Expand extended ancestry/);
   assert.match(page, /setSelectedSpouseAncestry\(null\)/);
   assert.match(page, /lg:w-\[min\(34%,28rem\)\]/);
   assert.match(page, /lg:hidden/);
-  assert.match(panel, /Back to Primary Tree/);
+  assert.match(panel, /Back to Tree/);
   assert.match(panel, /Show all connections on tree/);
   assert.match(panel, /collectAncestorGenerations\(person\)/);
   assert.match(tree, /shouldCollapseSpouseAncestors\(person, node\.id, primaryCoupleId, ancestryMode\)/);
-  assert.match(tree, /onOpenSpouseAncestry\?\.\(person\)/);
+  assert.match(tree, /onOpenSpouseAncestry\(person\)/);
   assert.match(family, /onOpenSpouseAncestry=\{onOpenSpouseAncestry\}/);
-  assert.match(family, /primaryCoupleId=\{chooseTreeFocusId\(data\)\}/);
+  assert.match(family, /primaryCoupleId=\{rootCentric \? undefined : chooseTreeFocusId\(data\)\}/);
 });

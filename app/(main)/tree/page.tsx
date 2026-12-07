@@ -6,9 +6,7 @@ import { useSession } from 'next-auth/react';
 import useSWR from 'swr';
 import { FamilyTree, ExpandedTreeView } from '@/components/tree';
 import { SpouseAncestryPanel } from '@/components/tree/SpouseAncestryPanel';
-import { FamilyBranchesView } from '@/components/tree/FamilyBranchesView';
 import { FamilyExplorer } from '@/components/tree/FamilyExplorer';
-import type { AncestryDisplayMode } from '@/components/tree/spouse-ancestry';
 import { CanonicalRootPrompt } from '@/components/tree/CanonicalRootPrompt';
 import { TreeArchiveRestore } from '@/components/tree/TreeArchiveRestore';
 import { ExportTreeDialog } from '@/components/tree/ExportTreeDialog';
@@ -105,9 +103,8 @@ export default function TreePage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isOverviewExpandedOpen, setIsOverviewExpandedOpen] = useState(false);
   const [isTreeExpanded, setIsTreeExpanded] = useState(false);
-  const [ancestryMode, setAncestryMode] = useState<AncestryDisplayMode>('primary');
+  const [showExtendedAncestry, setShowExtendedAncestry] = useState(false);
   const [selectedSpouseAncestry, setSelectedSpouseAncestry] = useState<TreeNode | null>(null);
-  const [selectedFamilyBranchId, setSelectedFamilyBranchId] = useState<string | null>(null);
   const [hasRedirected, setHasRedirected] = useState(false);
   
   /** On small screens, overview is secondary — collapsed by default so the tree is primary. */
@@ -149,11 +146,10 @@ export default function TreePage() {
   // Get rootId from URL params if specified
   const rootIdParam = searchParams.get('rootId');
 
-  // Changing family branches returns to the primary view; no tree data is modified.
+  // Changing the saved family scope resets the viewing controls only.
   useEffect(() => {
     setSelectedSpouseAncestry(null);
-    setSelectedFamilyBranchId(null);
-    setAncestryMode('primary');
+    setShowExtendedAncestry(false);
   }, [rootIdParam]);
 
   // Fetch user's families to determine their default tree
@@ -240,26 +236,14 @@ export default function TreePage() {
     }
   }, []);
 
-  const backToPrimaryTree = () => {
+  const backToTree = () => {
     setSelectedSpouseAncestry(null);
-    setSelectedFamilyBranchId(null);
-    setAncestryMode('primary');
+    setShowExtendedAncestry(false);
   };
 
   const showAllConnections = () => {
     setSelectedSpouseAncestry(null);
-    setAncestryMode('all');
-  };
-
-  const openFamilyBranches = (personId: string) => {
-    setIsTreeExpanded(false);
-    setSelectedSpouseAncestry(null);
-    setSelectedFamilyBranchId(personId);
-  };
-
-  const openFamilyBranchPerson = (personId: string) => {
-    setSelectedFamilyBranchId(null);
-    void openPersonModal(personId);
+    setShowExtendedAncestry(true);
   };
 
   const handleFamilyBranchAddChild = (parentId: string, suggestedSecondParentId?: string) => {
@@ -572,7 +556,7 @@ export default function TreePage() {
               <button
                 type="button"
                 aria-pressed={treeDisplayMode === 'explorer'}
-                onClick={() => { setTreeDisplayMode('explorer'); setSelectedFamilyBranchId(null); }}
+                onClick={() => { setTreeDisplayMode('explorer'); setSelectedSpouseAncestry(null); setShowExtendedAncestry(false); }}
                 className={clsx(
                   'min-h-9 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#14635b] sm:text-sm',
                   treeDisplayMode === 'explorer' ? 'bg-[#e7f3ef] text-[#14564f]' : 'text-[#52615c] hover:bg-[#f3f8f5]'
@@ -595,34 +579,11 @@ export default function TreePage() {
           )}
 
           {activeView === 'tree' && treeDisplayMode === 'classic' && (
-            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#d6e5de] bg-white px-3 py-2 sm:px-6">
-              <div className="inline-flex rounded-lg border border-[#c7dcd1] bg-[#f3f8f5] p-0.5" role="group" aria-label="Family ancestry display">
-                <button
-                  type="button"
-                  aria-pressed={ancestryMode === 'primary'}
-                  onClick={backToPrimaryTree}
-                  className={clsx(
-                    'rounded-md px-3 py-1.5 text-xs font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#14635b] sm:text-sm',
-                    ancestryMode === 'primary' ? 'bg-white text-[#14564f] shadow-sm' : 'text-[#52615c] hover:text-[#14564f]'
-                  )}
-                >
-                  Primary Family
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={ancestryMode === 'all'}
-                  onClick={showAllConnections}
-                  className={clsx(
-                    'rounded-md px-3 py-1.5 text-xs font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#14635b] sm:text-sm',
-                    ancestryMode === 'all' ? 'bg-white text-[#14564f] shadow-sm' : 'text-[#52615c] hover:text-[#14564f]'
-                  )}
-                >
-                  All Connections
-                </button>
-              </div>
-              <span className="hidden text-xs text-[#52615c] xl:inline">
-                {ancestryMode === 'primary' ? 'Spouses’ older family branches are available on demand' : 'Showing all recorded ancestral branches'}
-              </span>
+            <div className="flex shrink-0 items-center justify-end border-b border-[#d6e5de] bg-white px-3 py-1">
+              <button type="button" onClick={() => { setSelectedSpouseAncestry(null); setShowExtendedAncestry(value => !value); }}
+                aria-pressed={showExtendedAncestry} className="rounded-md px-3 py-1.5 text-xs font-medium text-[#14564f] hover:bg-[#e7f3ef]">
+                {showExtendedAncestry ? 'Collapse extended ancestry' : 'Expand extended ancestry'}
+              </button>
             </div>
           )}
 
@@ -652,9 +613,10 @@ export default function TreePage() {
                 onAddSpouse={handleAddSpouse}
                 onAddParent={handleAddParent}
                 onViewBirthFamily={handleViewBirthFamily}
-                ancestryMode={ancestryMode}
+                rootCentric
+                onViewingRootChange={backToTree}
+                showExtendedAncestry={showExtendedAncestry}
                 onOpenSpouseAncestry={openSpouseAncestry}
-                onExploreFamilyBranches={openFamilyBranches}
               />
             )}
           </div>
@@ -683,14 +645,14 @@ export default function TreePage() {
         {/* Family overview — right on desktop, below on mobile, collapsible on &lt;lg via mobileOverviewOpen */}
         <div className={clsx(
           'order-2 min-h-0 w-full min-w-0 shrink-0 flex-col border-t border-[#d6e5de] bg-white lg:order-2 lg:h-full lg:max-h-none lg:shrink-0 lg:min-h-0 lg:min-w-[220px] lg:flex-col lg:border-t-0 lg:border-l lg:border-[#d6e5de]',
-          activeView === 'tree' && treeDisplayMode === 'explorer'
+          isTreeExpanded || (activeView === 'tree' && treeDisplayMode === 'explorer')
             ? 'hidden'
             : selectedSpouseAncestry ? 'hidden lg:flex lg:w-[min(34%,28rem)]' : 'flex lg:w-1/5'
         )}>
           {selectedSpouseAncestry ? (
             <SpouseAncestryPanel
               person={selectedSpouseAncestry}
-              onBack={backToPrimaryTree}
+              onBack={backToTree}
               onPersonClick={openAncestryPerson}
               onShowAllConnections={showAllConnections}
             />
@@ -933,7 +895,7 @@ export default function TreePage() {
         <div
           className="fixed inset-0 z-[110] flex items-end bg-[#16332b]/40 lg:hidden"
           role="presentation"
-          onClick={backToPrimaryTree}
+          onClick={backToTree}
         >
           <div
             role="dialog"
@@ -944,24 +906,12 @@ export default function TreePage() {
           >
             <SpouseAncestryPanel
               person={selectedSpouseAncestry}
-              onBack={backToPrimaryTree}
+              onBack={backToTree}
               onPersonClick={openAncestryPerson}
               onShowAllConnections={showAllConnections}
             />
           </div>
         </div>
-      )}
-
-      {selectedFamilyBranchId && tree && (
-        <FamilyBranchesView
-          key={selectedFamilyBranchId}
-          tree={tree}
-          personId={selectedFamilyBranchId}
-          onBack={backToPrimaryTree}
-          onPersonClick={openFamilyBranchPerson}
-          onAddChild={isAuthenticated ? handleFamilyBranchAddChild : undefined}
-          onExplorePerson={openFamilyBranches}
-        />
       )}
 
       {/* Person Detail Modal */}

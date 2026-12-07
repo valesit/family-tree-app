@@ -462,6 +462,7 @@ export default function HomePage() {
                 />
               ) : (
                 <FamilyTree
+                  rootCentric
                   data={tree}
                   onNodeClick={handleNodeClick}
                   onAddChild={handleAddChild}
