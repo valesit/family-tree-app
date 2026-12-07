@@ -1,10 +1,13 @@
 'use client';
 
-import { useState, useCallback, useRef, useEffect } from 'react';
+import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import { TreeNode as TreeNodeType } from '@/types';
 import { TreeNode } from './TreeNode';
 import { TreeControls } from './TreeControls';
 import { TreeViewProvider, useTreeViewOptional } from './TreeViewContext';
+import useSWR from 'swr';
+import { indexFamilyTree } from './family-branches';
+import { classicExpansionPath } from './classic-root';
 import { Move } from 'lucide-react';
 import type { AncestryDisplayMode } from './spouse-ancestry';
 import {
@@ -27,6 +30,9 @@ interface FamilyTreeProps {
   readOnly?: boolean;
   /** Primary hides extended in-law ancestry; all retains full known links. */
   ancestryMode?: AncestryDisplayMode;
+  rootCentric?: boolean;
+  showExtendedAncestry?: boolean;
+  onSetRoot?: (id: string) => void;
   onOpenSpouseAncestry?: (person: TreeNodeType) => void;
   onExploreFamilyBranches?: (personId: string) => void;
 }
@@ -82,6 +88,9 @@ function FamilyTreeInner({
   onViewBirthFamily,
   readOnly = false,
   ancestryMode = 'all',
+  rootCentric = false,
+  showExtendedAncestry = false,
+  onSetRoot,
   onOpenSpouseAncestry,
   onExploreFamilyBranches,
 }: FamilyTreeProps) {
@@ -99,6 +108,7 @@ function FamilyTreeInner({
 
   const [isDragging, setIsDragging] = useState(false);
   const [expandedNodes, setExpandedNodes] = useState<Set<string>>(new Set());
+  const [resetRevision, setResetRevision] = useState(0);
 
   /**
    * View state is intentionally independent from tree data. When a background
@@ -128,8 +138,8 @@ function FamilyTreeInner({
     initialFitDoneRef.current = false;
     userAdjustedViewRef.current = false;
     viewModeRef.current = 'readable';
-    setExpandedNodes(collectDefaultExpandedIds(data));
-  }, [data]);
+    setExpandedNodes(rootCentric ? new Set([data.id]) : collectDefaultExpandedIds(data));
+  }, [data, rootCentric]);
 
   /** Show the whole family on demand; it may be small at this scale. */
   const handleFit = useCallback(() => {
@@ -157,7 +167,7 @@ function FamilyTreeInner({
     const contentHeight = content.scrollHeight;
     if (width <= 0 || height <= 0 || contentWidth <= 0 || contentHeight <= 0) return;
 
-    const selectedId = chooseTreeFocusId(data);
+    const selectedId = rootCentric ? data.id : chooseTreeFocusId(data);
     const focusElement = Array.from(
       content.querySelectorAll<HTMLElement>('[data-lineage-person]')
     ).find((element) => element.dataset.lineagePerson === selectedId);
@@ -181,7 +191,7 @@ function FamilyTreeInner({
     }
 
     setTransform(preferredTreeView({ width, height, contentWidth, contentHeight }, focus));
-  }, [data]);
+  }, [data, rootCentric]);
 
   /**
    * Auto-fit once for each family/root. Subsequent data updates deliberately
@@ -256,8 +266,12 @@ function FamilyTreeInner({
   const handleReset = useCallback(() => {
     userAdjustedViewRef.current = false;
     viewModeRef.current = 'readable';
-    handleReadableView();
-  }, [handleReadableView]);
+    if (rootCentric && data) {
+      setExpandedNodes(new Set([data.id]));
+      setResetRevision(current => current + 1);
+      window.requestAnimationFrame(() => window.requestAnimationFrame(handleReadableView));
+    } else handleReadableView();
+  }, [handleReadableView, rootCentric, data]);
 
   // Wheel zoom for desktop (mobile uses pinch). Attach once so data refreshes
   // never tear down/rebuild the gesture listener.
@@ -419,6 +433,7 @@ function FamilyTreeInner({
       if (newSet.has(nodeId)) {
         newSet.delete(nodeId);
       } else {
+        if (rootCentric && data) return new Set(classicExpansionPath(data, nodeId));
         newSet.add(nodeId);
       }
       return newSet;
@@ -478,6 +493,7 @@ function FamilyTreeInner({
         >
           <div className="flex flex-col items-center gap-12">
           <TreeNode
+            key={`${data.id}:${resetRevision}`}
             node={data}
             onNodeClick={onNodeClick}
             onAddChild={readOnly ? undefined : onAddChild}
@@ -485,7 +501,11 @@ function FamilyTreeInner({
             onAddParent={readOnly ? undefined : onAddParent}
             onViewBirthFamily={onViewBirthFamily}
             ancestryMode={ancestryMode}
-            primaryCoupleId={chooseTreeFocusId(data)}
+            rootCentric={rootCentric}
+            showExtendedAncestry={showExtendedAncestry}
+            onSetRoot={onSetRoot}
+            rootPersonId={rootCentric ? data.id : undefined}
+            primaryCoupleId={rootCentric ? undefined : chooseTreeFocusId(data)}
             onOpenSpouseAncestry={onOpenSpouseAncestry}
             onExploreFamilyBranches={onExploreFamilyBranches}
             expandedNodes={expandedNodes}
@@ -500,7 +520,7 @@ function FamilyTreeInner({
               <div className="flex items-start justify-center gap-12">
                 {data.disconnectedBranches.map(branch => (
           <TreeNode
-            key={branch.id}
+            key={`${branch.id}:${resetRevision}`}
             node={branch}
             onNodeClick={onNodeClick}
             onAddChild={readOnly ? undefined : onAddChild}
@@ -508,7 +528,11 @@ function FamilyTreeInner({
             onAddParent={readOnly ? undefined : onAddParent}
             onViewBirthFamily={onViewBirthFamily}
             ancestryMode={ancestryMode}
-            primaryCoupleId={chooseTreeFocusId(data)}
+            rootCentric={rootCentric}
+            showExtendedAncestry={showExtendedAncestry}
+            onSetRoot={onSetRoot}
+            rootPersonId={rootCentric ? data.id : undefined}
+            primaryCoupleId={rootCentric ? undefined : chooseTreeFocusId(data)}
             onOpenSpouseAncestry={onOpenSpouseAncestry}
             onExploreFamilyBranches={onExploreFamilyBranches}
             expandedNodes={expandedNodes}
@@ -544,10 +568,58 @@ function FamilyTreeInner({
   );
 }
 
+/** Viewing a different root is local state, not a saved family-root change. */
+function ClassicRootTree(props: FamilyTreeProps) {
+  const { data } = props;
+  const [chosenId, setChosenId] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  const index = useMemo(() => data ? indexFamilyTree(data) : null, [data]);
+  const selectedId = chosenId && index?.people.has(chosenId) ? chosenId : data?.id;
+  useEffect(() => { setChosenId(null); setSearch(''); }, [data?.id]);
+  const url = data && selectedId && selectedId !== data.id
+    ? '/api/tree?rootId=' + encodeURIComponent(data.id) + '&viewRootId=' + encodeURIComponent(selectedId)
+    : null;
+  const { data: result, error, mutate } = useSWR<{ success: boolean; data?: { tree: TreeNodeType | null } }>(
+    url, async (key: string) => {
+      const response = await fetch(key);
+      const json = await response.json();
+      if (!response.ok || !json.success) throw new Error(json.error || 'Could not load selected root');
+      return json;
+    }
+  );
+  useEffect(() => { if (url) void mutate(); }, [data, url, mutate]);
+  const tree = url ? result?.data?.tree ?? null : data;
+  const people = Array.from(index?.people.values() ?? []).sort((a, b) => a.name.localeCompare(b.name));
+  const query = search.trim().toLowerCase();
+  const options = people.filter(person => person.id === selectedId || person.name.toLowerCase().includes(query));
+  const selectRoot = (id: string) => { setChosenId(id); setSearch(''); };
+  return (
+    <div className="flex h-full min-h-0 w-full flex-col">
+      {data && <div data-tree-controls className="flex shrink-0 flex-wrap items-center gap-2 border-b border-[#d6e5de] bg-white px-3 py-2">
+        <label className="flex min-w-0 flex-1 items-center gap-2 text-xs font-semibold text-[#14564f] sm:flex-none">Viewing root
+          <input type="search" value={search} onChange={event => setSearch(event.target.value)}
+            placeholder="Find a family member" className="min-w-0 flex-1 rounded-lg border border-slate-200 px-2 py-1.5 text-xs sm:max-w-56" />
+        </label>
+        <select aria-label="Select viewing root" value={selectedId ?? ''} onChange={event => selectRoot(event.target.value)}
+          className="min-w-0 max-w-full flex-1 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs sm:max-w-72">
+          {options.map(person => <option key={person.id} value={person.id}>{person.name}</option>)}
+        </select>
+        {selectedId !== data.id && <button type="button" onClick={() => selectRoot(data.id)}
+          className="rounded-lg border border-slate-200 px-2 py-1.5 text-xs text-[#14564f]">Return to starting root</button>}
+      </div>}
+      <div className="relative min-h-0 flex-1">
+        {url && !tree ? <div role="status" className="flex h-full items-center justify-center p-4 text-sm text-slate-600">
+          {error ? 'Unable to load this viewing root. Select another person or return to the starting root.' : 'Loading selected root…'}
+        </div> : <FamilyTreeInner {...props} data={tree} onSetRoot={selectRoot} />}
+      </div>
+    </div>
+  );
+}
+
 export function FamilyTree(props: FamilyTreeProps) {
   return (
     <TreeViewProvider>
-      <FamilyTreeInner {...props} />
+      {props.rootCentric ? <ClassicRootTree {...props} /> : <FamilyTreeInner {...props} />}
     </TreeViewProvider>
   );
 }

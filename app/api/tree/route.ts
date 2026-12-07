@@ -15,6 +15,7 @@ export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
     const rootPersonId = searchParams.get('rootPersonId') || searchParams.get('rootId');
+    const viewRootId = searchParams.get('viewRootId');
     const direction = (searchParams.get('direction') || 'both') as 'ancestors' | 'descendants' | 'both';
     const maxDepth = parseInt(searchParams.get('maxDepth') || '10');
 
@@ -171,7 +172,7 @@ export async function GET(request: NextRequest) {
     }
 
     const memberLinks = familySettings ? await prisma.familyPerson.findMany({ where: { familyId: familySettings.id }, select: { personId: true } }) : [];
-    const tree = buildFamilyTreeWithDisconnectedBranches(
+    let tree = buildFamilyTreeWithDisconnectedBranches(
       rootId,
       persons,
       relationships,
@@ -180,6 +181,19 @@ export async function GET(request: NextRequest) {
       direction,
       maxDepth
     );
+    // A viewing origin is independent of the stored family root and membership.
+    if (viewRootId && viewRootId !== rootId) {
+      if (!collectTreeNodeIds(tree).has(viewRootId)) {
+        return NextResponse.json(
+          { success: false, error: 'Viewing root is not in this family tree' },
+          { status: 404, headers: noStoreHeaders }
+        );
+      }
+      tree = buildFamilyTreeWithDisconnectedBranches(
+        viewRootId, persons, relationships, historicalRelationships,
+        [rootId, ...memberLinks.map(link => link.personId)], direction, maxDepth
+      );
+    }
     const treeIds = collectTreeNodeIds(tree);
     const scopedPersons = persons.filter((person: Person) => treeIds.has(person.id));
     const scopedRelationships = relationships.filter((relationship: Relationship) => {
