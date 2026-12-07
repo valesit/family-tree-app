@@ -31,6 +31,9 @@ interface FamilyTreeProps {
   /** Primary hides extended in-law ancestry; all retains full known links. */
   ancestryMode?: AncestryDisplayMode;
   rootCentric?: boolean;
+  savedRootId?: string;
+  viewingRootId?: string | null;
+  onViewingRootChange?: (id: string | null) => void;
   showExtendedAncestry?: boolean;
   onSetRoot?: (id: string) => void;
   onOpenSpouseAncestry?: (person: TreeNodeType) => void;
@@ -89,6 +92,7 @@ function FamilyTreeInner({
   readOnly = false,
   ancestryMode = 'all',
   rootCentric = false,
+  savedRootId,
   showExtendedAncestry = false,
   onSetRoot,
   onOpenSpouseAncestry,
@@ -502,6 +506,7 @@ function FamilyTreeInner({
             onViewBirthFamily={onViewBirthFamily}
             ancestryMode={ancestryMode}
             rootCentric={rootCentric}
+            savedRootId={savedRootId}
             showExtendedAncestry={showExtendedAncestry}
             onSetRoot={onSetRoot}
             rootPersonId={rootCentric ? data.id : undefined}
@@ -529,6 +534,7 @@ function FamilyTreeInner({
             onViewBirthFamily={onViewBirthFamily}
             ancestryMode={ancestryMode}
             rootCentric={rootCentric}
+            savedRootId={savedRootId}
             showExtendedAncestry={showExtendedAncestry}
             onSetRoot={onSetRoot}
             rootPersonId={rootCentric ? data.id : undefined}
@@ -574,7 +580,8 @@ function ClassicRootTree(props: FamilyTreeProps) {
   const [chosenId, setChosenId] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const index = useMemo(() => data ? indexFamilyTree(data) : null, [data]);
-  const selectedId = chosenId && index?.people.has(chosenId) ? chosenId : data?.id;
+  const requestedId = props.viewingRootId === undefined ? chosenId : props.viewingRootId;
+  const selectedId = requestedId && index?.people.has(requestedId) ? requestedId : data?.id;
   useEffect(() => { setChosenId(null); setSearch(''); }, [data?.id]);
   const url = data && selectedId && selectedId !== data.id
     ? '/api/tree?rootId=' + encodeURIComponent(data.id) + '&viewRootId=' + encodeURIComponent(selectedId)
@@ -592,7 +599,7 @@ function ClassicRootTree(props: FamilyTreeProps) {
   const people = Array.from(index?.people.values() ?? []).sort((a, b) => a.name.localeCompare(b.name));
   const query = search.trim().toLowerCase();
   const options = people.filter(person => person.id === selectedId || person.name.toLowerCase().includes(query));
-  const selectRoot = (id: string) => { setChosenId(id); setSearch(''); };
+  const selectRoot = (id: string) => { setChosenId(id); setSearch(''); props.onViewingRootChange?.(id); };
   return (
     <div className="flex h-full min-h-0 w-full flex-col">
       {data && <div data-tree-controls className="flex shrink-0 flex-wrap items-center gap-2 border-b border-[#d6e5de] bg-white px-3 py-2">
@@ -610,7 +617,7 @@ function ClassicRootTree(props: FamilyTreeProps) {
       <div className="relative min-h-0 flex-1">
         {url && !tree ? <div role="status" className="flex h-full items-center justify-center p-4 text-sm text-slate-600">
           {error ? 'Unable to load this viewing root. Select another person or return to the starting root.' : 'Loading selected root…'}
-        </div> : <FamilyTreeInner {...props} data={tree} onSetRoot={selectRoot} />}
+        </div> : <FamilyTreeInner {...props} data={tree} savedRootId={data?.id} onSetRoot={selectRoot} />}
       </div>
     </div>
   );

@@ -17,6 +17,7 @@ test('all spouses have equal groups and children follow recorded parent IDs only
   assert.equal(group('grandpa:wife2').children.length, 0);
   assert.equal(group('grandpa:wife3').children[0].id, 'Richard');
   assert.equal(group('wife2').children[0].id, 'B');
+  assert.equal(group('wife2').label, 'Recorded parent: wife2');
   assert.equal(group('grandpa').children[0].id, 'C');
 });
 test('opening a grandchild expands only the path from the selected root', () => {

@@ -614,6 +614,7 @@ export default function TreePage() {
                 onAddParent={handleAddParent}
                 onViewBirthFamily={handleViewBirthFamily}
                 rootCentric
+                onViewingRootChange={backToTree}
                 showExtendedAncestry={showExtendedAncestry}
                 onOpenSpouseAncestry={openSpouseAncestry}
               />

@@ -125,6 +125,7 @@ export default function FamilyViewPage() {
   const [leftPanelExpanded, setLeftPanelExpanded] = useState(false);
   const [rightPanelExpanded, setRightPanelExpanded] = useState(false);
   const [treeDisplayMode, setTreeDisplayMode] = useState<'explorer' | 'classic'>('explorer');
+  const [classicRootId, setClassicRootId] = useState<string | null>(null);
   const [mobileOverviewOpen, setMobileOverviewOpen] = useState(false);
 
   const user = session?.user as SessionUser | undefined;
@@ -316,6 +317,8 @@ export default function FamilyViewPage() {
           ) : (
             <FamilyTree
                   rootCentric
+                  viewingRootId={classicRootId}
+                  onViewingRootChange={setClassicRootId}
               data={tree}
               onNodeClick={handleNodeClick}
               onAddChild={handleAddChild}
@@ -404,6 +407,8 @@ export default function FamilyViewPage() {
             ) : (
               <FamilyTree
                   rootCentric
+                  viewingRootId={classicRootId}
+                  onViewingRootChange={setClassicRootId}
                 data={tree}
                 onNodeClick={handleNodeClick}
                 onAddChild={handleAddChild}

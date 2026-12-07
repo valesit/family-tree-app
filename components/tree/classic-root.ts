@@ -10,7 +10,7 @@ export function groupClassicChildren(node: TreeNode, children: TreeNode[]) {
     let group = groups.get(id);
     if (!group) {
       const names = ids.map(parentId => people.find(person => person.id === parentId)?.name ?? 'Other recorded parent');
-      group = { id, label: names.length ? names.join(' & ') : 'Parent links not specified in this household', children: [] };
+      group = { id, label: names.length === 1 ? 'Recorded parent: ' + names[0] : names.length ? names.join(' & ') : 'Parent links not specified in this household', children: [] };
       groups.set(id, group);
     }
     return group;

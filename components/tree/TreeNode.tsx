@@ -47,6 +47,7 @@ interface TreeNodeProps {
   ancestryMode?: AncestryDisplayMode;
   primaryCoupleId?: string;
   rootCentric?: boolean;
+  savedRootId?: string;
   showExtendedAncestry?: boolean;
   onOpenSpouseAncestry?: (person: TreeNodeType) => void;
   onExploreFamilyBranches?: (personId: string) => void;
@@ -356,6 +357,7 @@ export function TreeNode({
   ancestryMode = 'all',
   primaryCoupleId,
   rootCentric = false,
+  savedRootId,
   showExtendedAncestry = false,
   onOpenSpouseAncestry,
   onExploreFamilyBranches,
@@ -625,6 +627,9 @@ export function TreeNode({
                     <BranchAction icon={<Crown className="h-3.5 w-3.5" />} label={rootCentric ? 'View as root' : 'Set as family root'} onClick={() => runAction(effectiveSetRoot, person.id)} />
                   </>
                 )}
+                {rootCentric && defaultSetRoot && savedRootId !== person.id && (
+                  <BranchAction icon={<Crown className="h-3.5 w-3.5" />} label="Set saved family root" onClick={() => runAction(defaultSetRoot, person.id)} />
+                )}
               </div>
             )}
           </div>
@@ -651,6 +656,7 @@ export function TreeNode({
     ancestryMode,
     primaryCoupleId,
     rootCentric,
+    savedRootId,
     showExtendedAncestry,
     onOpenSpouseAncestry,
     onExploreFamilyBranches,
@@ -659,7 +665,7 @@ export function TreeNode({
   // Collapse partner ancestry consistently, never by a preferred household.
   const isAncestryCollapsed = (person: TreeNodeType | SpouseNode) => !exportMode && (
     rootCentric
-      ? !showExtendedAncestry && person.id !== node.id && Boolean(person.parents?.length) && !openAncestry.has(person.id)
+      ? !showExtendedAncestry && person.id !== node.id && !node.lineageChild?.parentIds.includes(person.id) && Boolean(person.parents?.length) && !openAncestry.has(person.id)
       : Boolean(onOpenSpouseAncestry) && shouldCollapseSpouseAncestors(person, node.id, primaryCoupleId, ancestryMode)
   );
   const ancestryFor = (person: TreeNodeType | SpouseNode) => {
@@ -845,7 +851,29 @@ export function TreeNode({
                 These children are linked to a recorded parent in this household.
                 Marriage does not automatically establish parentage.
               </p>
-              <div className="flex flex-wrap items-start justify-center gap-5">
+              {rootCentric && allSpouses.length > 0 && !exportMode ? (
+                <div className="flex flex-wrap items-start justify-center gap-4">
+                  {groupClassicChildren(node, collateralChildren).filter(group => group.children.length > 0).map(group => (
+                    <section key={group.id} className="rounded-xl border border-[#c7dcd1] bg-white p-3" aria-label={group.label}>
+                      <button type="button" onClick={() => setFocusedHousehold(current => current === group.id ? null : group.id)}
+                        aria-expanded={!focusedHousehold || focusedHousehold === group.id}
+                        className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-2 text-xs font-semibold text-[#14564f]">
+                        {group.label} ({group.children.length})
+                        {!focusedHousehold || focusedHousehold === group.id ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+                      </button>
+                      {(!focusedHousehold || focusedHousehold === group.id) && (
+                        <div className="mt-3 flex items-start gap-4">
+                          {group.children.map(child => <TreeNode key={child.id} {...ancestorProps} node={child} level={level + 1}
+                            toggleExpanded={id => {
+                              if (!expandedNodes.has(id)) setFocusedHousehold(group.id);
+                              toggleExpanded(id);
+                            }} />)}
+                        </div>
+                      )}
+                    </section>
+                  ))}
+                </div>
+              ) : <div className="flex flex-wrap items-start justify-center gap-5">
                 {collateralChildren.map((child) => {
                   const recordedParents = [node, ...allSpouses].filter((parent) =>
                     child.parentIds?.includes(parent.id)
@@ -864,6 +892,7 @@ export function TreeNode({
                         ancestryMode={ancestryMode}
                         primaryCoupleId={primaryCoupleId}
                         rootCentric={rootCentric}
+                        savedRootId={savedRootId}
                         showExtendedAncestry={showExtendedAncestry}
                         onOpenSpouseAncestry={onOpenSpouseAncestry}
                         onExploreFamilyBranches={onExploreFamilyBranches}
@@ -883,7 +912,7 @@ export function TreeNode({
                     </div>
                   );
                 })}
-              </div>
+              </div>}
             </div>
           )}
         </div>
@@ -910,10 +939,10 @@ export function TreeNode({
             )}
           </div>
 
-          {isExpanded && rootCentric && !exportMode && hasMultipleSpouses ? (
+          {isExpanded && rootCentric && !exportMode && allSpouses.length > 0 ? (
             <div className="flex items-start gap-4">
               {groupClassicChildren(node, node.children ?? []).map(group => (
-                <section key={group.id} className="min-w-[240px] rounded-xl border border-[#c7dcd1] bg-[#f9fcfa] p-3" aria-label={group.label}>
+                <section key={group.id} className={clsx('rounded-xl border border-[#c7dcd1] bg-[#f9fcfa] p-3', focusedHousehold && focusedHousehold !== group.id ? 'w-40 shrink-0' : 'min-w-[240px]')} aria-label={group.label}>
                   <button type="button" onClick={() => setFocusedHousehold(current => current === group.id ? null : group.id)}
                     aria-expanded={!focusedHousehold || focusedHousehold === group.id}
                     className="flex w-full items-center justify-between gap-2 rounded-lg bg-white px-3 py-2 text-xs font-semibold text-[#14564f]">
@@ -962,6 +991,7 @@ export function TreeNode({
                         ancestryMode={ancestryMode}
                         primaryCoupleId={primaryCoupleId}
                         rootCentric={rootCentric}
+                        savedRootId={savedRootId}
                         showExtendedAncestry={showExtendedAncestry}
                         onOpenSpouseAncestry={onOpenSpouseAncestry}
                         onExploreFamilyBranches={onExploreFamilyBranches}
