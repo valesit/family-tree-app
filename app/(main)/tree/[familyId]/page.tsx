@@ -315,6 +315,7 @@ export default function FamilyViewPage() {
             />
           ) : (
             <FamilyTree
+                  rootCentric
               data={tree}
               onNodeClick={handleNodeClick}
               onAddChild={handleAddChild}
@@ -402,6 +403,7 @@ export default function FamilyViewPage() {
               />
             ) : (
               <FamilyTree
+                  rootCentric
                 data={tree}
                 onNodeClick={handleNodeClick}
                 onAddChild={handleAddChild}

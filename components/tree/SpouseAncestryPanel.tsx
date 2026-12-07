@@ -73,7 +73,7 @@ export function SpouseAncestryPanel({
           className="inline-flex min-h-10 items-center gap-2 rounded-lg px-1 text-sm font-semibold text-[#14564f] transition hover:text-[#651a1a] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#14635b]"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden />
-          Back to Primary Tree
+          Back to Tree
         </button>
         <h2 className="mt-2 font-serif text-xl font-medium leading-tight text-[#651a1a]">
           {person.lastName} Family Ancestry
@@ -129,7 +129,7 @@ export function SpouseAncestryPanel({
           Show all connections on tree
         </button>
         <p className="mt-2 text-center text-xs leading-5 text-[#52615c]">
-          The primary tree keeps extended in-law ancestry collapsed.
+          Extended ancestry is collapsed for readability until you choose to expand it.
         </p>
       </div>
     </section>
