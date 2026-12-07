@@ -127,7 +127,7 @@ test('family branches interface retains an explicit back route and safe add-chil
   const node = fs.readFileSync('components/tree/TreeNode.tsx','utf8');
   const explorer = fs.readFileSync('components/tree/FamilyBranchesView.tsx','utf8');
   const add = fs.readFileSync('app/(main)/add-person/page.tsx','utf8');
-  assert.match(explorer,/Back to Primary Tree/);
+  assert.match(explorer,/Back to Classic Tree/);
   assert.match(explorer,/Show descendants/);
   assert.match(explorer,/recorded parent-child links/);
   assert.match(node,/Explore family branches/);

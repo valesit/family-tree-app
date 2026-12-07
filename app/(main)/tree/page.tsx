@@ -149,7 +149,7 @@ export default function TreePage() {
   // Get rootId from URL params if specified
   const rootIdParam = searchParams.get('rootId');
 
-  // Changing family branches returns to the primary view; no tree data is modified.
+  // Changing family branches returns to the compact view; no tree data is modified.
   useEffect(() => {
     setSelectedSpouseAncestry(null);
     setSelectedFamilyBranchId(null);
@@ -606,7 +606,7 @@ export default function TreePage() {
                     ancestryMode === 'primary' ? 'bg-white text-[#14564f] shadow-sm' : 'text-[#52615c] hover:text-[#14564f]'
                   )}
                 >
-                  Primary Family
+                  Compact View
                 </button>
                 <button
                   type="button"

@@ -297,7 +297,7 @@ export function FamilyBranchesView({
             className="inline-flex min-h-10 items-center gap-2 rounded-lg text-sm font-semibold text-[#14564f] hover:text-[#651a1a] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#14635b]"
           >
             <ArrowLeft className="h-4 w-4" aria-hidden />
-            Back to Primary Tree
+            Back to Classic Tree
           </button>
           <h2 className="font-serif text-xl font-semibold text-[#651a1a] sm:text-2xl">
             {anchor.name}'s family branches
