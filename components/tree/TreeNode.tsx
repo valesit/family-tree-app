@@ -44,7 +44,6 @@ interface TreeNodeProps {
   exportFields?: TreeNodeExportFields;
   maxLevels?: number;
   ancestryMode?: AncestryDisplayMode;
-  primaryCoupleId?: string;
   onOpenSpouseAncestry?: (person: TreeNodeType) => void;
   onExploreFamilyBranches?: (personId: string) => void;
 }
@@ -351,13 +350,13 @@ export function TreeNode({
   exportFields,
   maxLevels,
   ancestryMode = 'all',
-  primaryCoupleId,
   onOpenSpouseAncestry,
   onExploreFamilyBranches,
 }: TreeNodeProps) {
   const treeView = useTreeViewOptional();
   const [branchMenuFor, setBranchMenuFor] = useState<string | null>(null);
   const [collateralOpen, setCollateralOpen] = useState<boolean | null>(null);
+  const [openAncestryIds, setOpenAncestryIds] = useState<Set<string>>(new Set());
 
   const exportLevelOk = typeof maxLevels !== 'number' || level + 1 < maxLevels;
   const hasChildren = Boolean(node.children?.length) && (!exportMode || exportLevelOk);
@@ -404,12 +403,13 @@ export function TreeNode({
   const allSpouses = node.spouses || (node.spouse ? [node.spouse] : []);
   const hasMultipleSpouses = allSpouses.length > 1;
   const compactMarriageView = !exportMode && ancestryMode === 'primary' &&
-    Boolean(onExploreFamilyBranches) && hasMultipleSpouses;
+    Boolean(onExploreFamilyBranches) && hasMultipleSpouses &&
+    Boolean(node.lineageChild && allSpouses.some(spouse => node.lineageChild?.parentIds.includes(spouse.id)));
   const collateralChildren = node.collateralChildren ?? [];
   // A couple of newly added siblings should be visible immediately. Large
   // extended branches stay compact until the visitor chooses to expand them.
   const showCollateralChildren = exportMode ||
-    (collateralOpen ?? (collateralChildren.length <= 3));
+    (collateralOpen ?? (!hasMultipleSpouses && collateralChildren.length <= 3));
 
   const maleSpouseIndex = node.gender === 'MALE'
     ? -1
@@ -642,34 +642,45 @@ export function TreeNode({
     exportFields,
     maxLevels,
     ancestryMode,
-    primaryCoupleId,
-    onOpenSpouseAncestry,
+      onOpenSpouseAncestry,
     onExploreFamilyBranches,
   };
 
-  // In-law ancestors remain in the tree data but are available on demand
-  // rather than inserted above every married-in partner in the primary view.
+  // Married-in ancestry is disclosed on demand, including on pages without an ancestry panel.
+  const canCollapseAncestry = (person: TreeNodeType | SpouseNode) =>
+    !exportMode && shouldCollapseSpouseAncestors(person, node.id, node.lineageChild?.parentIds, ancestryMode);
+  const isAncestryCollapsed = (person: TreeNodeType | SpouseNode) =>
+    canCollapseAncestry(person) && !openAncestryIds.has(person.id);
   const ancestryFor = (person: TreeNodeType | SpouseNode) => {
-    const collapsed = !exportMode && Boolean(onOpenSpouseAncestry) &&
-      shouldCollapseSpouseAncestors(person, node.id, primaryCoupleId, ancestryMode);
+    const collapsed = isAncestryCollapsed(person);
 
-    if (collapsed) {
+    if (collapsed || (canCollapseAncestry(person) && !onOpenSpouseAncestry)) {
       return (
+        <>
+        {!collapsed && <MissingAncestors person={person} {...ancestorProps} />}
         <button
           type="button"
           data-clickable="true"
+          aria-expanded={onOpenSpouseAncestry ? undefined : !collapsed}
           onClick={(event) => {
             event.stopPropagation();
-            onOpenSpouseAncestry?.(person);
+            if (onOpenSpouseAncestry) onOpenSpouseAncestry(person);
+            else setOpenAncestryIds(previous => {
+              const next = new Set(previous);
+              if (next.has(person.id)) next.delete(person.id);
+              else next.add(person.id);
+              return next;
+            });
           }}
           className="mb-2 inline-flex min-h-8 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#b5d6c8] bg-[#eef7f2] px-3 py-1 text-[11px] font-medium text-[#14564f] transition hover:border-[#14635b] hover:bg-[#dbefe4] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#14635b]"
-          aria-label={`View ${person.firstName} ${person.lastName}'s ancestral family`}
+          aria-label={`${collapsed ? 'View' : 'Collapse'} ${person.firstName} ${person.lastName}'s ancestral family`}
           title={`View ${person.lastName} family ancestry`}
         >
           <Users className="h-3.5 w-3.5" aria-hidden />
-          View {person.lastName} ancestry
-          <ChevronRight className="h-3 w-3" aria-hidden />
+          {collapsed ? 'View' : 'Collapse'} {person.lastName} ancestry
+          {collapsed ? <ChevronRight className="h-3 w-3" aria-hidden /> : <ChevronDown className="h-3 w-3" aria-hidden />}
         </button>
+        </>
       );
     }
 
@@ -680,10 +691,7 @@ export function TreeNode({
     <div className="group/tree flex flex-col items-center">
       {compactMarriageView ? (
         <div className="relative flex flex-col items-center">
-          {visualAnchor.parents?.length && !(
-            !exportMode && onOpenSpouseAncestry &&
-            shouldCollapseSpouseAncestors(visualAnchor, node.id, primaryCoupleId, ancestryMode)
-          ) && (
+          {visualAnchor.parents?.length && !isAncestryCollapsed(visualAnchor) && (
             <ExplicitAncestorConnector
               childId={visualAnchor.id}
               parentIds={visualAnchor.parents.map((parent) => parent.id)}
@@ -694,7 +702,7 @@ export function TreeNode({
           <div
             data-primary-couple="true"
             role="group"
-            aria-label={`Family of ${visualAnchor.name}: the marriage on the selected family line`}
+            aria-label={`Family of ${visualAnchor.name}: recorded parents on the selected root's ancestry path`}
             className="relative z-10 mt-12 rounded-2xl border border-[#c7dcd1] bg-[#f9fcfa] px-4 py-4 shadow-[0_8px_25px_-20px_rgba(20,86,79,0.5)]"
           >
             <button
@@ -741,10 +749,7 @@ export function TreeNode({
       ) : (
         <div className="flex items-end gap-4">
           <div className="relative flex flex-col items-center">
-            {visualAnchor.parents?.length && !(
-              !exportMode && onOpenSpouseAncestry &&
-              shouldCollapseSpouseAncestors(visualAnchor, node.id, primaryCoupleId, ancestryMode)
-            ) && (
+            {visualAnchor.parents?.length && !isAncestryCollapsed(visualAnchor) && (
               <ExplicitAncestorConnector
                 childId={visualAnchor.id}
                 parentIds={visualAnchor.parents.map((parent) => parent.id)}
@@ -766,10 +771,7 @@ export function TreeNode({
                 <span className="h-px w-6 bg-[#c99b43]" aria-hidden />
               </div>
               <div className="relative flex flex-col items-center">
-                {person.parents?.length && !(
-                  !exportMode && onOpenSpouseAncestry &&
-                  shouldCollapseSpouseAncestors(person, node.id, primaryCoupleId, ancestryMode)
-                ) && (
+                {person.parents?.length && !isAncestryCollapsed(person) && (
                   <ExplicitAncestorConnector
                     childId={person.id}
                     parentIds={person.parents.map((parent) => parent.id)}
@@ -816,7 +818,7 @@ export function TreeNode({
               type="button"
               onClick={(event) => {
                 event.stopPropagation();
-                setCollateralOpen((current) => !(current ?? (collateralChildren.length <= 3)));
+                setCollateralOpen((current) => !(current ?? (!hasMultipleSpouses && collateralChildren.length <= 3)));
               }}
               aria-expanded={showCollateralChildren}
               aria-controls={`other-children-${node.id}`}
@@ -852,7 +854,7 @@ export function TreeNode({
                         rootPersonId={effectiveRootPersonId}
                         onViewBirthFamily={onViewBirthFamily}
                         ancestryMode={ancestryMode}
-                        primaryCoupleId={primaryCoupleId}
+
                         onOpenSpouseAncestry={onOpenSpouseAncestry}
                         onExploreFamilyBranches={onExploreFamilyBranches}
                         expandedNodes={expandedNodes}
@@ -898,6 +900,11 @@ export function TreeNode({
             )}
           </div>
 
+          {!isExpanded && hasMultipleSpouses && !exportMode && (
+            <button type="button" data-clickable="true" onClick={(event) => { event.stopPropagation(); toggleExpanded(node.id); }}
+              className="rounded-full border border-[#bed8ce] bg-white px-3 py-1 text-xs font-medium text-[#14564f]"
+              aria-expanded={false}>Show children ({node.children!.length})</button>
+          )}
           {isExpanded && (
             <div className="flex items-start">
               {node.children!.map((child, index) => {
@@ -925,7 +932,7 @@ export function TreeNode({
                         rootPersonId={effectiveRootPersonId}
                         onViewBirthFamily={onViewBirthFamily}
                         ancestryMode={ancestryMode}
-                        primaryCoupleId={primaryCoupleId}
+
                         onOpenSpouseAncestry={onOpenSpouseAncestry}
                         onExploreFamilyBranches={onExploreFamilyBranches}
                         expandedNodes={expandedNodes}

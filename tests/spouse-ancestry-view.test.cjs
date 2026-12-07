@@ -13,7 +13,7 @@ function load(path) {
   return holder.exports;
 }
 
-const { shouldCollapseSpouseAncestors, collectAncestorGenerations } =
+const { shouldCollapseSpouseAncestors, collectAncestorGenerations, collectDefaultExpandedIds } =
   load('components/tree/spouse-ancestry.ts');
 const { chooseTreeFocusId } = load('components/tree/tree-viewport.ts');
 
@@ -21,7 +21,7 @@ const person = (id, firstName, lastName, parents = [], children = [], spouses = 
   id, name: firstName + ' ' + lastName, firstName, lastName, parents, children, spouses,
 });
 
-test('root-derived primary couple preserves Richard and Mercy while collapsing Davison’s ancestors', () => {
+test('compact mode collapses spouse ancestry regardless of household size', () => {
   const grandPa = person('grandpa','Grandpa','Sithole');
   const greatPa = person('greatpa','Great Pa','Sithole');
   const tedious = person('tedious','Tedious','Sibanda');
@@ -37,14 +37,14 @@ test('root-derived primary couple preserves Richard and Mercy while collapsing D
 
   const principalCouple = chooseTreeFocusId(greatPa);
   assert.equal(principalCouple,'richard');
-  assert.equal(shouldCollapseSpouseAncestors(mercy,'richard',principalCouple,'primary'),false,
-    'Mercy is part of the primary ancestral couple');
-  assert.equal(shouldCollapseSpouseAncestors(richard,'richard',principalCouple,'primary'),false);
-  assert.equal(shouldCollapseSpouseAncestors(davison,'tambudzayi',principalCouple,'primary'),true,
+  assert.equal(shouldCollapseSpouseAncestors(mercy,'richard',undefined,'primary'),true,
+    'The selected household has no special spouse ancestry exemption');
+  assert.equal(shouldCollapseSpouseAncestors(richard,'richard',undefined,'primary'),false);
+  assert.equal(shouldCollapseSpouseAncestors(davison,'tambudzayi',undefined,'primary'),true,
     'Davison is a married-in spouse of a descendant');
-  assert.equal(shouldCollapseSpouseAncestors(davison,'tambudzayi',principalCouple,'all'),false,
+  assert.equal(shouldCollapseSpouseAncestors(davison,'tambudzayi',undefined,'all'),false,
     'All Connections exposes Davison’s parents without deleting their links');
-  assert.equal(shouldCollapseSpouseAncestors(tambudzayi,'tambudzayi',principalCouple,'primary'),false,
+  assert.equal(shouldCollapseSpouseAncestors(tambudzayi,'tambudzayi',undefined,'primary'),false,
     'A direct-line descendant keeps ancestry even after a surname change');
 });
 
@@ -58,7 +58,7 @@ test('ancestry explorer preserves both parents and extended grandparents', () =>
   assert.deepEqual(Array.from(generations[1].people.map(p=>p.id)),['father','mother']);
   assert.equal(generations[1].depth,1);
   assert.equal(shouldCollapseSpouseAncestors(person('other','Other','Ruzive'),
-    'sithole','richard','primary'),false,'No recorded ancestors means no button');
+    'sithole',undefined,'primary'),false,'No recorded ancestors means no button');
 });
 
 test('accidental cycles in ancestor links cannot hang the explorer', () => {
@@ -77,17 +77,30 @@ test('tree view exposes both modes with an explicit return to the primary tree',
   const family = fs.readFileSync('components/tree/FamilyTree.tsx','utf8');
   const panel = fs.readFileSync('components/tree/SpouseAncestryPanel.tsx','utf8');
   assert.match(page, /useState<AncestryDisplayMode>\('primary'\)/);
-  assert.match(page, /Back to Primary Tree|onBack=\{backToPrimaryTree\}/);
-  assert.match(page, /Primary Family/);
+  assert.match(page, /Back to Classic Tree|onBack=\{backToPrimaryTree\}/);
+  assert.match(page, /Compact View/);
   assert.match(page, /All Connections/);
   assert.match(page, /setSelectedSpouseAncestry\(null\)/);
   assert.match(page, /lg:w-\[min\(34%,28rem\)\]/);
   assert.match(page, /lg:hidden/);
-  assert.match(panel, /Back to Primary Tree/);
+  assert.match(panel, /Back to Classic Tree/);
   assert.match(panel, /Show all connections on tree/);
   assert.match(panel, /collectAncestorGenerations\(person\)/);
-  assert.match(tree, /shouldCollapseSpouseAncestors\(person, node\.id, primaryCoupleId, ancestryMode\)/);
-  assert.match(tree, /onOpenSpouseAncestry\?\.\(person\)/);
+  assert.match(tree, /shouldCollapseSpouseAncestors\(person, node\.id, node\.lineageChild\?\.parentIds, ancestryMode\)/);
+  assert.match(tree, /onOpenSpouseAncestry\(person\)/);
   assert.match(family, /onOpenSpouseAncestry=\{onOpenSpouseAncestry\}/);
-  assert.match(family, /primaryCoupleId=\{chooseTreeFocusId\(data\)\}/);
+  assert.match(family, /const selectedId = data\.id/);
+});
+
+test('a recorded parent on the selected root ancestry path stays visible', () => {
+  const spouse = person('wife','Wife','Sithole',[person('parent','Parent','Sithole')]);
+  assert.equal(shouldCollapseSpouseAncestors(spouse,'anchor',['anchor','wife'],'primary'),false);
+});
+
+test('every child branch starts collapsed for a multi-spouse root or descendant', () => {
+  const child = person('child','Child','Sithole',[],[person('grandchild','Grandchild','Sithole')]);
+  const multi = person('multi','Multi','Sithole',[],[child],[person('wife1','Wife1','Sithole'),person('wife2','Wife2','Sithole')]);
+  assert.deepEqual(Array.from(collectDefaultExpandedIds(multi)),[]);
+  const root = person('root','Root','Sithole',[],[multi,child]);
+  assert.deepEqual(Array.from(collectDefaultExpandedIds(root)),['root','child']);
 });

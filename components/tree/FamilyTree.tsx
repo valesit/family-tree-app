@@ -6,9 +6,8 @@ import { TreeNode } from './TreeNode';
 import { TreeControls } from './TreeControls';
 import { TreeViewProvider, useTreeViewOptional } from './TreeViewContext';
 import { Move } from 'lucide-react';
-import type { AncestryDisplayMode } from './spouse-ancestry';
+import { collectDefaultExpandedIds, type AncestryDisplayMode } from './spouse-ancestry';
 import {
-  chooseTreeFocusId,
   fitWholeTree,
   preferredTreeView,
   zoomTreeAt,
@@ -25,28 +24,10 @@ interface FamilyTreeProps {
   /** No-op kept on the prop type only for backwards-compat with existing callers. */
   onViewBirthFamily?: (personId: string, maidenName?: string) => void;
   readOnly?: boolean;
-  /** Primary hides extended in-law ancestry; all retains full known links. */
+  /** Compact hides in-law ancestry; all retains full known links. */
   ancestryMode?: AncestryDisplayMode;
   onOpenSpouseAncestry?: (person: TreeNodeType) => void;
   onExploreFamilyBranches?: (personId: string) => void;
-}
-
-/** Open first two generations by default (depth 0–1 nodes with children). */
-function collectDefaultExpandedIds(node: TreeNodeType | null): Set<string> {
-  const ids = new Set<string>();
-  if (!node) return ids;
-
-  function walk(n: TreeNodeType, depth: number) {
-    if (n.children && n.children.length > 0 && depth < 2) {
-      ids.add(n.id);
-      for (const c of n.children) {
-        walk(c, depth + 1);
-      }
-    }
-  }
-  walk(node, 0);
-  for (const branch of node.disconnectedBranches ?? []) walk(branch, 0);
-  return ids;
 }
 
 type Transform = { x: number; y: number; scale: number };
@@ -81,7 +62,7 @@ function FamilyTreeInner({
   onAddParent,
   onViewBirthFamily,
   readOnly = false,
-  ancestryMode = 'all',
+  ancestryMode = 'primary',
   onOpenSpouseAncestry,
   onExploreFamilyBranches,
 }: FamilyTreeProps) {
@@ -157,7 +138,7 @@ function FamilyTreeInner({
     const contentHeight = content.scrollHeight;
     if (width <= 0 || height <= 0 || contentWidth <= 0 || contentHeight <= 0) return;
 
-    const selectedId = chooseTreeFocusId(data);
+    const selectedId = data.id;
     const focusElement = Array.from(
       content.querySelectorAll<HTMLElement>('[data-lineage-person]')
     ).find((element) => element.dataset.lineagePerson === selectedId);
@@ -485,7 +466,7 @@ function FamilyTreeInner({
             onAddParent={readOnly ? undefined : onAddParent}
             onViewBirthFamily={onViewBirthFamily}
             ancestryMode={ancestryMode}
-            primaryCoupleId={chooseTreeFocusId(data)}
+
             onOpenSpouseAncestry={onOpenSpouseAncestry}
             onExploreFamilyBranches={onExploreFamilyBranches}
             expandedNodes={expandedNodes}
@@ -508,7 +489,7 @@ function FamilyTreeInner({
             onAddParent={readOnly ? undefined : onAddParent}
             onViewBirthFamily={onViewBirthFamily}
             ancestryMode={ancestryMode}
-            primaryCoupleId={chooseTreeFocusId(data)}
+
             onOpenSpouseAncestry={onOpenSpouseAncestry}
             onExploreFamilyBranches={onExploreFamilyBranches}
             expandedNodes={expandedNodes}
