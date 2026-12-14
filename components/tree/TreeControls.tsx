@@ -37,10 +37,10 @@ export function TreeControls({ onZoomIn, onZoomOut, onReset, onFit, scale }: Tre
 
         <div className="mx-1 my-1 h-px bg-[#eadfd6]" aria-hidden />
 
-        <ControlButton onClick={fitHandler} ariaLabel="Fit entire tree to screen" title="Fit all members (smaller cards)">
+        <ControlButton onClick={fitHandler} ariaLabel="Fit displayed tree to screen" title="Fit whole tree (overview)">
           <Maximize2 className="h-4 w-4" aria-hidden />
         </ControlButton>
-        <ControlButton onClick={onReset} ariaLabel="Focus family at readable size" title="Focus family (readable size)">
+        <ControlButton onClick={onReset} ariaLabel="Fit selected branch" title="Fit selected branch (readable size)">
           <RotateCcw className="h-4 w-4" aria-hidden />
         </ControlButton>
       </div>

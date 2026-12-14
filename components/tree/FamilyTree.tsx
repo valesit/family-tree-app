@@ -3,6 +3,8 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { TreeNode as TreeNodeType } from '@/types';
 import { TreeNode } from './TreeNode';
+import { ClassicBranchRenderer } from './ClassicBranchRenderer';
+import { useTreeNavigation } from './TreeNavigationProvider';
 import { TreeControls } from './TreeControls';
 import { TreeViewProvider, useTreeViewOptional } from './TreeViewContext';
 import { Move } from 'lucide-react';
@@ -67,6 +69,10 @@ function FamilyTreeInner({
   onExploreFamilyBranches,
 }: FamilyTreeProps) {
   const treeView = useTreeViewOptional();
+  const navigation = useTreeNavigation(data?.id ?? '');
+  const focusedClassic = navigation.available && ancestryMode !== 'all';
+  const focusId = focusedClassic ? navigation.state.path.at(-1) : data?.id;
+  const focusKey = focusedClassic ? JSON.stringify([navigation.state.path, navigation.state.households]) : '';
   const containerRef = useRef<HTMLDivElement>(null);
   /** Inner positioned wrapper around the tree (used for bbox / fit) */
   const contentRef = useRef<HTMLDivElement>(null);
@@ -138,7 +144,7 @@ function FamilyTreeInner({
     const contentHeight = content.scrollHeight;
     if (width <= 0 || height <= 0 || contentWidth <= 0 || contentHeight <= 0) return;
 
-    const selectedId = data.id;
+    const selectedId = focusId ?? data.id;
     const focusElement = Array.from(
       content.querySelectorAll<HTMLElement>('[data-lineage-person]')
     ).find((element) => element.dataset.lineagePerson === selectedId);
@@ -162,7 +168,7 @@ function FamilyTreeInner({
     }
 
     setTransform(preferredTreeView({ width, height, contentWidth, contentHeight }, focus));
-  }, [data]);
+  }, [data, focusId]);
 
   /**
    * Auto-fit once for each family/root. Subsequent data updates deliberately
@@ -216,6 +222,14 @@ function FamilyTreeInner({
     ro.observe(el);
     return () => ro.disconnect();
   }, [handleFit, handleReadableView]);
+
+  const previousFocusKey = useRef('');
+  useEffect(() => {
+    if (!focusedClassic || previousFocusKey.current === focusKey) return;
+    previousFocusKey.current = focusKey;
+    const frame = window.requestAnimationFrame(() => { handleReadableView(); });
+    return () => window.cancelAnimationFrame(frame);
+  }, [focusKey, focusedClassic, handleReadableView]);
 
   const zoomFromCenter = useCallback((increment: number) => {
     const container = containerRef.current;
@@ -454,10 +468,10 @@ function FamilyTreeInner({
           style={{
             transform: `translate(${transform.x}px, ${transform.y}px) scale(${transform.scale})`,
             transformOrigin: '0 0',
-            transition: isDragging || pinchRef.current ? 'none' : 'transform 0.15s ease-out',
+            transition: isDragging || pinchRef.current || (typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) ? 'none' : 'transform 0.35s cubic-bezier(.2,.8,.2,1)',
           }}
         >
-          <div className="flex flex-col items-center gap-12">
+          {focusedClassic ? <ClassicBranchRenderer tree={data} navigation={navigation} onProfile={onNodeClick} onAddChild={readOnly ? undefined : onAddChild} onAddSpouse={readOnly ? undefined : onAddSpouse} onAddParent={readOnly ? undefined : onAddParent} /> : <div className="flex flex-col items-center gap-12">
           <TreeNode
             node={data}
             onNodeClick={onNodeClick}
@@ -501,7 +515,7 @@ function FamilyTreeInner({
                 ))}
               </div>
             </section>}
-          </div>
+          </div>}
         </div>
       </div>
 

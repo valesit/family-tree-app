@@ -4,6 +4,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ChevronRight, Heart, Plus, Search, Users, X } from 'lucide-react';
 import { Avatar } from '@/components/ui';
 import type { TreeNode } from '@/types';
+import { useTreeNavigation } from './TreeNavigationProvider';
+import { InlineTreeAncestry } from './InlineTreeAncestry';
 import {
   findFamilyLinePath,
   getFamilyBranchGroups,
@@ -54,7 +56,7 @@ function ChildEntry({
           </span>
         </span>
       </button>
-      <button
+      {total > 0 && <button
         type="button"
         onClick={() => onExplore(person.id)}
         className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-[#14564f] transition-colors hover:bg-[#e7f3ef] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#14635b]"
@@ -62,7 +64,7 @@ function ChildEntry({
         aria-label={'Explore descendants of ' + person.name}
       >
         <ChevronRight className="h-5 w-5" aria-hidden="true" />
-      </button>
+      </button>}
       {parents.length > 0 && <span className="sr-only">Recorded parents: {parents.join(', ')}</span>}
     </div>
   );
@@ -112,7 +114,9 @@ function FamilyChildren({
 export function FamilyExplorer({ tree, onPersonClick, onAddChild }: FamilyExplorerProps) {
   const index = useMemo(() => indexFamilyTree(tree), [tree]);
   const rootId = tree.id;
-  const [path, setPath] = useState<string[]>([rootId]);
+  const navigation = useTreeNavigation(rootId);
+  const { path } = navigation.state;
+  const { setPath } = navigation;
   const currentId = path[path.length - 1] ?? rootId;
   const family = useMemo(
     () => getFamilyBranchGroups(index, currentId, rootId),
@@ -129,7 +133,7 @@ export function FamilyExplorer({ tree, onPersonClick, onAddChild }: FamilyExplor
     const needle = query.trim().toLocaleLowerCase();
     if (!needle) return [];
     return Array.from(index.people.values())
-      .filter(person => person.name.toLocaleLowerCase().includes(needle))
+      .filter(person => person.name.toLocaleLowerCase().includes(needle) || person.attributes?.maidenName?.toLocaleLowerCase().includes(needle))
       .sort((a, b) => a.name.localeCompare(b.name))
       .slice(0, 12);
   }, [index, query]);
@@ -151,7 +155,7 @@ export function FamilyExplorer({ tree, onPersonClick, onAddChild }: FamilyExplor
   };
 
   const backToRoot = () => {
-    setPath([rootId]);
+    navigation.reset();
     setQuery('');
     setSearchOpen(false);
   };
@@ -163,7 +167,7 @@ export function FamilyExplorer({ tree, onPersonClick, onAddChild }: FamilyExplor
   // A concurrently deleted or unlinked person must never strand navigation.
   useEffect(() => {
     if (!index.people.has(currentId)) setPath([rootId]);
-  }, [index, currentId, rootId]);
+  }, [index, currentId, rootId, setPath]);
 
   useEffect(() => {
     if (!searchOpen) return;
@@ -196,6 +200,7 @@ export function FamilyExplorer({ tree, onPersonClick, onAddChild }: FamilyExplor
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 flex-col gap-1">
             <div className="flex flex-wrap items-center gap-2 text-xs">
+              {navigation.state.history.length > 0 && <button type="button" onClick={navigation.back} className="min-h-11 rounded-lg px-2 text-xs font-semibold text-[#14564f] hover:bg-[#e7f3ef]">← Previous family view</button>}
               {!isRoot && path.length > 1 && (
                 <button
                   type="button"
@@ -269,7 +274,7 @@ export function FamilyExplorer({ tree, onPersonClick, onAddChild }: FamilyExplor
                       <span className="min-w-0">
                         <span className="block truncate text-sm font-semibold text-[#651a1a]">{person.name}</span>
                         <span className="block truncate text-[11px] text-[#52615c]">
-                          {(person.parentIds ?? []).map(id => index.people.get(id)?.name).filter(Boolean).join(' · ') || 'Parentage not recorded'}
+                          {person.attributes?.birthYear ?? person.birthDate?.slice(0, 4) ?? 'Birth year unknown'} · {(person.parentIds ?? []).map(id => index.people.get(id)?.name).filter(Boolean).join(' · ') || 'Parentage not recorded'}
                         </span>
                       </span>
                       <ChevronRight className="ml-auto h-4 w-4 shrink-0 text-[#14564f]" aria-hidden="true" />
@@ -322,6 +327,7 @@ export function FamilyExplorer({ tree, onPersonClick, onAddChild }: FamilyExplor
                 </span>
               </span>
             </button>
+            {navigation.available && <InlineTreeAncestry person={anchor} index={index} represented={(anchor.parentIds ?? []).filter(id => path.slice(0,-1).includes(id) || path.slice(0,-1).some(ancestorId => getFamilyBranchGroups(index, ancestorId, rootId)?.units.some(unit => unit.children.some(child => child.id === anchor.id) && unit.spouse.id === id)))} navigation={navigation} onProfile={person => onPersonClick(person.id)} label />}
             <span className="h-5 w-px bg-[#9dbeb0]" aria-hidden="true" />
             <span className="rounded-full bg-[#e7f3ef] px-3 py-1 text-[11px] font-semibold text-[#14564f]">
               {units.length} {units.length === 1 ? 'recorded marriage' : 'recorded marriages'} · {totalChildren} {totalChildren === 1 ? 'child' : 'children'}
@@ -355,6 +361,7 @@ export function FamilyExplorer({ tree, onPersonClick, onAddChild }: FamilyExplor
                       <Avatar src={unit.spouse.profileImage} name={unit.spouse.name} size="sm" />
                       <span className="min-w-0 flex-1 truncate font-serif text-base font-semibold text-[#651a1a]">{unit.spouse.name}</span>
                     </button>
+                    {navigation.available && <InlineTreeAncestry person={unit.spouse} index={index} represented={[]} navigation={navigation} onProfile={person => onPersonClick(person.id)} label />}
                     <p className="mt-1 text-xs text-[#52615c]">
                       {unit.children.length} {unit.children.length === 1 ? 'child' : 'children'} linked to both parents
                     </p>
