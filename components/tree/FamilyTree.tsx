@@ -1,9 +1,10 @@
 'use client';
 
-import { useState, useCallback, useRef, useEffect } from 'react';
+import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import { TreeNode as TreeNodeType } from '@/types';
 import { TreeNode } from './TreeNode';
-import { ClassicBranchRenderer } from './ClassicBranchRenderer';
+import { ClassicBranchRenderer, ClassicNavigationBar } from './ClassicBranchRenderer';
+import { indexFamilyTree } from './family-branches';
 import { useTreeNavigation } from './TreeNavigationProvider';
 import { TreeControls } from './TreeControls';
 import { TreeViewProvider, useTreeViewOptional } from './TreeViewContext';
@@ -71,6 +72,7 @@ function FamilyTreeInner({
   const treeView = useTreeViewOptional();
   const navigation = useTreeNavigation(data?.id ?? '');
   const focusedClassic = navigation.available && ancestryMode !== 'all';
+  const classicIndex = useMemo(() => data && focusedClassic ? indexFamilyTree(data) : null, [data, focusedClassic]);
   const focusId = focusedClassic ? navigation.state.path.at(-1) : data?.id;
   const focusKey = focusedClassic ? JSON.stringify([navigation.state.path, navigation.state.households]) : '';
   const containerRef = useRef<HTMLDivElement>(null);
@@ -145,7 +147,8 @@ function FamilyTreeInner({
     if (width <= 0 || height <= 0 || contentWidth <= 0 || contentHeight <= 0) return;
 
     const selectedId = focusId ?? data.id;
-    const focusElement = Array.from(
+    const householdElement = focusedClassic ? Array.from(content.querySelectorAll<HTMLElement>('[data-focused-household]')).find(element => element.dataset.focusedHousehold === selectedId) : undefined;
+    const focusElement = householdElement ?? Array.from(
       content.querySelectorAll<HTMLElement>('[data-lineage-person]')
     ).find((element) => element.dataset.lineagePerson === selectedId);
 
@@ -168,7 +171,7 @@ function FamilyTreeInner({
     }
 
     setTransform(preferredTreeView({ width, height, contentWidth, contentHeight }, focus));
-  }, [data, focusId]);
+  }, [data, focusId, focusedClassic]);
 
   /**
    * Auto-fit once for each family/root. Subsequent data updates deliberately
@@ -437,10 +440,12 @@ function FamilyTreeInner({
 
   return (
     <div
-      className="relative w-full h-full overflow-hidden bg-white"
+      className="relative flex h-full w-full flex-col overflow-hidden bg-white"
       role="region"
       aria-label="Interactive family tree"
     >
+      {focusedClassic && classicIndex && <ClassicNavigationBar tree={data} index={classicIndex} navigation={navigation} />}
+      <div className="relative min-h-0 flex-1">
       <div
         className="absolute inset-0 opacity-[0.04] pointer-events-none"
         style={{
@@ -471,7 +476,7 @@ function FamilyTreeInner({
             transition: isDragging || pinchRef.current || (typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) ? 'none' : 'transform 0.35s cubic-bezier(.2,.8,.2,1)',
           }}
         >
-          {focusedClassic ? <ClassicBranchRenderer tree={data} navigation={navigation} onProfile={onNodeClick} onAddChild={readOnly ? undefined : onAddChild} onAddSpouse={readOnly ? undefined : onAddSpouse} onAddParent={readOnly ? undefined : onAddParent} /> : <div className="flex flex-col items-center gap-12">
+          {focusedClassic && classicIndex ? <ClassicBranchRenderer tree={data} index={classicIndex} navigation={navigation} onProfile={onNodeClick} onAddChild={readOnly ? undefined : onAddChild} onAddSpouse={readOnly ? undefined : onAddSpouse} onAddParent={readOnly ? undefined : onAddParent} /> : <div className="flex flex-col items-center gap-12">
           <TreeNode
             node={data}
             onNodeClick={onNodeClick}
@@ -519,7 +524,7 @@ function FamilyTreeInner({
         </div>
       </div>
 
-      {!!data.disconnectedBranches?.length && <div data-tree-controls className="absolute right-3 top-3 z-10 max-w-[240px] rounded-lg border border-amber-200 bg-white p-3 text-xs shadow-sm"><p className="font-medium text-slate-800">{data.disconnectedBranches.length} disconnected branch(es) preserved</p><button type="button" className="mt-1 text-maroon-700 underline" onClick={handleManualFit}>Fit all branches on screen</button></div>}
+      {!focusedClassic && !!data.disconnectedBranches?.length && <div data-tree-controls className="absolute right-3 top-3 z-10 max-w-[240px] rounded-lg border border-amber-200 bg-white p-3 text-xs shadow-sm"><p className="font-medium text-slate-800">{data.disconnectedBranches.length} disconnected branch(es) preserved</p><button type="button" className="mt-1 text-maroon-700 underline" onClick={handleManualFit}>Fit all branches on screen</button></div>}
       <TreeControls
         onZoomIn={handleZoomIn}
         onZoomOut={handleZoomOut}
@@ -534,6 +539,7 @@ function FamilyTreeInner({
       >
         <span className="hidden sm:inline">Drag to pan · Scroll or pinch to zoom · Tap a person for details</span>
         <span className="sm:hidden">Drag to pan · Pinch to zoom · Tap to view</span>
+      </div>
       </div>
     </div>
   );

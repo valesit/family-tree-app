@@ -170,6 +170,13 @@ export function FamilyExplorer({ tree, onPersonClick, onAddChild }: FamilyExplor
   }, [index, currentId, rootId, setPath]);
 
   useEffect(() => {
+    const selected = navigation.state.households[currentId];
+    if (!selected || !contentRef.current) return;
+    const card = Array.from(contentRef.current.querySelectorAll<HTMLElement>('[data-household-id]')).find(element => element.dataset.householdId === selected);
+    card?.scrollIntoView({ block: 'nearest', inline: 'center' });
+  }, [navigation.state.households, currentId]);
+
+  useEffect(() => {
     if (!searchOpen) return;
     const closeOnOutsideClick = (event: PointerEvent) => {
       if (searchRef.current && !searchRef.current.contains(event.target as Node)) {
@@ -193,6 +200,7 @@ export function FamilyExplorer({ tree, onPersonClick, onAddChild }: FamilyExplor
 
   const { anchor, units, otherChildren, totalChildren, selectedLineChildId } = family;
   const isRoot = currentId === rootId;
+  const selectedHousehold = navigation.state.households[currentId];
 
   return (
     <section className="flex h-full min-h-0 flex-col bg-white" aria-label="Interactive family explorer">
@@ -323,7 +331,7 @@ export function FamilyExplorer({ tree, onPersonClick, onAddChild }: FamilyExplor
               <span>
                 <span className="block font-serif text-base font-semibold text-[#651a1a] sm:text-lg">{anchor.name}</span>
                 <span className="block text-xs text-[#52615c]">
-                  {isRoot ? 'Family root · View profile' : 'Selected descendant · View profile'}
+                  {isRoot ? 'Family root · View profile' : 'Selected person · View profile'}
                 </span>
               </span>
             </button>
@@ -341,9 +349,10 @@ export function FamilyExplorer({ tree, onPersonClick, onAddChild }: FamilyExplor
                 <article
                   key={unit.id}
                   aria-label={'Family with ' + unit.spouse.name}
+                  data-household-id={unit.id}
                   className={
                     'w-[min(84vw,350px)] shrink-0 snap-center rounded-xl border bg-white p-4 sm:w-[330px] ' +
-                    (unit.children.some(child => child.id === selectedLineChildId)
+                    (unit.id === selectedHousehold || unit.children.some(child => child.id === selectedLineChildId)
                       ? 'border-[#a76d6d]' : 'border-[#d3e4dc]')
                   }
                 >
