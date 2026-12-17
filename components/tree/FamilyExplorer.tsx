@@ -79,14 +79,19 @@ function FamilyChildren({
   onPersonClick,
   onExplore,
   primaryId,
+  householdSelected = false,
+  onHouseholdSelect,
 }: {
   children: TreeNode[];
   index: FamilyIndex;
   onPersonClick: (personId: string) => void;
   onExplore: (personId: string) => void;
   primaryId: string | null;
+  householdSelected?: boolean;
+  onHouseholdSelect?: () => void;
 }) {
-  const [showAll, setShowAll] = useState(false);
+  const [showAll, setShowAll] = useState(householdSelected);
+  useEffect(() => { if (householdSelected) setShowAll(true); }, [householdSelected]);
   const shown = showAll ? childrenNodes : childrenNodes.slice(0, 3);
   const primary = childrenNodes.find(child => child.id === primaryId);
   if (primary && !shown.includes(primary)) shown.push(primary);
@@ -105,7 +110,7 @@ function FamilyChildren({
       {childrenNodes.length > 3 && (
         <button
           type="button"
-          onClick={() => setShowAll(value => !value)}
+          onClick={() => { if (!showAll) onHouseholdSelect?.(); setShowAll(value => !value); }}
           aria-expanded={showAll}
           className="min-h-10 w-full rounded-lg px-3 py-2 text-xs font-semibold text-[#14564f] transition-colors hover:bg-[#e7f3ef] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#14635b]"
         >
@@ -361,10 +366,10 @@ export function FamilyExplorer({ tree, onPersonClick, onAddChild }: FamilyExplor
                   }
                 >
                   <div className="border-b border-[#e0e9e4] pb-3">
-                    <div className="mb-3 flex items-center gap-2 text-xs font-semibold text-[#52615c]">
+                    <button type="button" aria-pressed={selectedHousehold === unit.id} onClick={() => navigation.setHousehold(currentId, unit.id, path)} className="mb-3 flex min-h-11 w-full items-center gap-2 rounded-lg text-left text-xs font-semibold text-[#52615c] hover:bg-[#e7f3ef]">
                       <Heart className="h-4 w-4 text-[#aa822f]" aria-hidden="true" />
                       {ordinal(i + 1)} household
-                    </div>
+                    </button>
                     <button
                       type="button"
                       onClick={() => onPersonClick(unit.spouse.id)}
@@ -385,6 +390,8 @@ export function FamilyExplorer({ tree, onPersonClick, onAddChild }: FamilyExplor
                   <FamilyChildren
                     key={unit.id + ':' + currentId}
                     children={unit.children}
+                    householdSelected={selectedHousehold === unit.id}
+                    onHouseholdSelect={() => navigation.setHousehold(currentId, unit.id, path)}
                     index={index}
                     primaryId={selectedLineChildId}
                     onPersonClick={onPersonClick}
@@ -401,6 +408,8 @@ export function FamilyExplorer({ tree, onPersonClick, onAddChild }: FamilyExplor
                       <FamilyChildren
                         key={unit.id + ':spouse-only:' + currentId}
                         children={unit.spouseOnlyChildren}
+                        householdSelected={selectedHousehold === unit.id}
+                        onHouseholdSelect={() => navigation.setHousehold(currentId, unit.id, path)}
                         index={index}
                         primaryId={selectedLineChildId}
                         onPersonClick={onPersonClick}
@@ -434,6 +443,8 @@ export function FamilyExplorer({ tree, onPersonClick, onAddChild }: FamilyExplor
               </p>
               <FamilyChildren
                 key={'other:' + currentId}
+                householdSelected={selectedHousehold === 'other:' + currentId}
+                onHouseholdSelect={() => navigation.setHousehold(currentId, 'other:' + currentId, path)}
                 children={otherChildren}
                 index={index}
                 primaryId={selectedLineChildId}
