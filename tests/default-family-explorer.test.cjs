@@ -108,7 +108,8 @@ test('search supports hidden branches and returns focus without mutating relatio
   assert.match(explorer, /aria-label="Matching family members"/);
   assert.match(explorer, /focusSearchResult\(person\.id\)/);
   assert.match(explorer, /onPersonClick\(person\.id\)/);
-  assert.match(explorer, /index\.people\.has\(currentId\)/);
+  assert.match(explorer, /if \(!family\)/);
+  assert.match(explorer, /discovery.load\(currentId\)/);
   assert.match(explorer, /onAddChild\(anchor\.id, unit\.spouse\.id\)/);
   assert.doesNotMatch(explorer, /fetch\(['"]\/api\/relationships/);
 });
