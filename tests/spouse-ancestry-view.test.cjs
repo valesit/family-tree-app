@@ -89,7 +89,10 @@ test('tree view exposes both modes with an explicit return to the primary tree',
   assert.match(tree, /shouldCollapseSpouseAncestors\(person, node\.id, node\.lineageChild\?\.parentIds, ancestryMode\)/);
   assert.match(tree, /onOpenSpouseAncestry\(person\)/);
   assert.match(family, /onOpenSpouseAncestry=\{onOpenSpouseAncestry\}/);
-  assert.match(family, /const selectedId = data\.id/);
+  assert.match(family, /const selectedId = focusId \?\? data\.id/);
+  assert.match(family, /const focusId = focusedClassic \? navigation\.state\.path\.at\(-1\) : data\?\.id/);
+  assert.match(family, /<ClassicNavigationBar/);
+  assert.match(family, /<ClassicBranchRenderer/);
 });
 
 test('a recorded parent on the selected root ancestry path stays visible', () => {

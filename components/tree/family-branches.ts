@@ -152,22 +152,22 @@ export function findFamilyLinePath(
   targetId: string
 ): string[] | null {
   if (!index.people.has(rootId) || !index.people.has(targetId)) return null;
-  const paths: string[][] = [[rootId]];
-  const visited = new Set<string>();
-  for (let cursor = 0; cursor < paths.length; cursor++) {
-    const path = paths[cursor];
-    const currentId = path[path.length - 1];
-    if (currentId === targetId) return path;
-    if (visited.has(currentId)) continue;
-    visited.add(currentId);
-    const family = getFamilyBranchGroups(index, currentId, rootId);
-    if (!family) continue;
-    const children = [
-      ...family.units.flatMap(unit => [...unit.children, ...unit.spouseOnlyChildren]),
-      ...family.otherChildren,
-    ];
-    for (const child of children) {
-      if (!visited.has(child.id)) paths.push([...path, child.id]);
+  const queue = [rootId];
+  const previous = new Map<string, string | null>([[rootId, null]]);
+  for (let cursor = 0; cursor < queue.length; cursor++) {
+    const current = queue[cursor];
+    if (current === targetId) {
+      const path: string[] = [];
+      for (let id: string | null = targetId; id !== null; id = previous.get(id) ?? null) path.push(id);
+      return path.reverse();
+    }
+    const person = index.people.get(current);
+    if (!person) continue;
+    const household = new Set([current, ...(person.spouses ?? (person.spouse ? [person.spouse] : [])).map(p => p.id)]);
+    for (const parent of household) for (const id of index.childIdsByParent.get(parent) ?? []) {
+      if (!household.has(id) && index.people.has(id) && !previous.has(id)) {
+        previous.set(id, current); queue.push(id);
+      }
     }
   }
   return null;

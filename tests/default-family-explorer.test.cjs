@@ -93,9 +93,10 @@ test('person name opens profile while the arrow explores descendants', () => {
   assert.match(explorer, /aria-label=\{'Explore descendants of ' \+ person\.name\}/);
   assert.match(explorer, /Previous generation/);
   assert.match(explorer, /Back to Family Root/);
-  assert.match(explorer, /Current family lineage/);
-  assert.match(explorer, /findFamilyLinePath\(index, rootId, personId\)/);
-  assert.match(explorer, /setPath\(trail \?\? \[personId\]\)/);
+  assert.match(fs.readFileSync('components/tree/TreeBreadcrumb.tsx', 'utf8'), /Current family lineage/);
+  assert.match(explorer, /findFamilyLinePath\(index, path\[0\] \?\? rootId, personId\)/);
+  assert.match(explorer, /if \(trail\) setPath\(trail\)/);
+  assert.match(explorer, /navigation.enterPerspective\(\[personId\]\)/);
   assert.match(explorer, /FamilyChildren/);
   assert.match(explorer, /Children linked to \{unit\.spouse\.firstName\} only/);
 });
@@ -103,11 +104,12 @@ test('person name opens profile while the arrow explores descendants', () => {
 test('search supports hidden branches and returns focus without mutating relationships', () => {
   const explorer = fs.readFileSync('components/tree/FamilyExplorer.tsx', 'utf8');
   assert.match(explorer, /Search family members/);
-  assert.match(explorer, /index\.people\.values\(\)/);
+  assert.match(explorer, /searchIndex\.people\.values\(\)/);
   assert.match(explorer, /aria-label="Matching family members"/);
   assert.match(explorer, /focusSearchResult\(person\.id\)/);
   assert.match(explorer, /onPersonClick\(person\.id\)/);
-  assert.match(explorer, /index\.people\.has\(currentId\)/);
+  assert.match(explorer, /if \(!family\)/);
+  assert.match(explorer, /discovery.load\(currentId\)/);
   assert.match(explorer, /onAddChild\(anchor\.id, unit\.spouse\.id\)/);
   assert.doesNotMatch(explorer, /fetch\(['"]\/api\/relationships/);
 });
@@ -137,3 +139,4 @@ test('family-specific tree route uses the same default without removing Classic 
   assert.match(familyPage, /handleExplorerAddChild/);
   assert.match(familyPage, /<TreeArchiveRestore/);
 });
+
