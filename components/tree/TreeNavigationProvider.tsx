@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
 
 type Snapshot = {
   path: string[];
@@ -9,7 +9,8 @@ type Snapshot = {
 };
 type Navigation = Snapshot & { history: Snapshot[] };
 type Update = (previous: Navigation) => Navigation;
-type Store = { states: Record<string, Navigation>; update: (root: string, fn: Update) => void };
+type Camera = { x: number; y: number; scale: number };
+type Store = { states: Record<string, Navigation>; update: (root: string, fn: Update) => void; cameras: Map<string, Camera> };
 const Context = createContext<Store | null>(null);
 
 function initial(root: string): Navigation {
@@ -17,11 +18,12 @@ function initial(root: string): Navigation {
 }
 
 export function TreeNavigationProvider({ children }: { children: ReactNode }) {
+  const cameras = useRef(new Map<string, Camera>()).current;
   const [states, setStates] = useState<Record<string, Navigation>>({});
   const update = useCallback((root: string, fn: Update) => {
     setStates(previous => ({ ...previous, [root]: fn(previous[root] ?? initial(root)) }));
   }, []);
-  return <Context.Provider value={{ states, update }}>{children}</Context.Provider>;
+  return <Context.Provider value={{ states, update, cameras }}>{children}</Context.Provider>;
 }
 
 /** Navigation is scoped to a canonical family root; no write to stored relationships. */
@@ -52,7 +54,12 @@ export function useTreeNavigation(root: string) {
     const snapshot = previous.history[previous.history.length - 1];
     return snapshot ? { ...snapshot, history: previous.history.slice(0, -1) } : initial(root);
   }), [root, update]);
+  const localCameras = useRef(new Map<string, Camera>()).current;
+  const cameras = context?.cameras ?? localCameras;
+  const readCamera = useCallback((key: string) => cameras.get(root + ":" + key), [root, cameras]);
+  const saveCamera = useCallback((key: string, camera: Camera) => { cameras.set(root + ":" + key, camera); if (cameras.size > 100) cameras.delete(cameras.keys().next().value!); }, [root, cameras]);
   const reset = useCallback(() => update(() => initial(root)), [root, update]);
-  return { available: Boolean(context), state, setPath, setHousehold, toggleAncestry, enterPerspective, back, reset };
+  return { available: Boolean(context), state, setPath, setHousehold, toggleAncestry, enterPerspective, back, reset, readCamera, saveCamera };
 }
 export type TreeNavigation = ReturnType<typeof useTreeNavigation>;
+

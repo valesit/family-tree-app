@@ -37,11 +37,11 @@ export function TreeControls({ onZoomIn, onZoomOut, onReset, onFit, scale }: Tre
 
         <div className="mx-1 my-1 h-px bg-[#eadfd6]" aria-hidden />
 
+        <button type="button" onClick={onReset} aria-label="Fit selected branch" title="Fit selected branch (readable size)" className="flex min-h-11 items-center justify-center gap-1 rounded-lg bg-[#e7f3ef] px-2 text-xs font-semibold text-[#14564f] hover:bg-[#d4eae0]">
+          <RotateCcw className="h-4 w-4" aria-hidden /> <span className="hidden lg:inline">Fit branch</span>
+        </button>
         <ControlButton onClick={fitHandler} ariaLabel="Fit displayed tree to screen" title="Fit whole tree (overview)">
           <Maximize2 className="h-4 w-4" aria-hidden />
-        </ControlButton>
-        <ControlButton onClick={onReset} ariaLabel="Fit selected branch" title="Fit selected branch (readable size)">
-          <RotateCcw className="h-4 w-4" aria-hidden />
         </ControlButton>
       </div>
     </div>
@@ -73,3 +73,4 @@ function ControlButton({ onClick, disabled, ariaLabel, title, children }: Contro
     </button>
   );
 }
+

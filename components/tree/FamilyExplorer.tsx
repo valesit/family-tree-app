@@ -6,6 +6,9 @@ import { Avatar } from '@/components/ui';
 import type { TreeNode } from '@/types';
 import { useTreeNavigation } from './TreeNavigationProvider';
 import { InlineTreeAncestry } from './InlineTreeAncestry';
+import { useTreeDiscovery } from './useTreeDiscovery';
+import { TreeBreadcrumb } from './TreeBreadcrumb';
+import { ambiguousMatch, householdBetween, searchDetails, ordinal } from './tree-navigation-utils';
 import {
   findFamilyLinePath,
   getFamilyBranchGroups,
@@ -85,6 +88,8 @@ function FamilyChildren({
 }) {
   const [showAll, setShowAll] = useState(false);
   const shown = showAll ? childrenNodes : childrenNodes.slice(0, 3);
+  const primary = childrenNodes.find(child => child.id === primaryId);
+  if (primary && !shown.includes(primary)) shown.push(primary);
   return (
     <div className="space-y-2">
       {shown.map(child => (
@@ -112,9 +117,12 @@ function FamilyChildren({
 }
 
 export function FamilyExplorer({ tree, onPersonClick, onAddChild }: FamilyExplorerProps) {
-  const index = useMemo(() => indexFamilyTree(tree), [tree]);
   const rootId = tree.id;
   const navigation = useTreeNavigation(rootId);
+  const discovery = useTreeDiscovery(tree, navigation, navigation.available);
+  const fallbackIndex = useMemo(() => indexFamilyTree(tree), [tree]);
+  const index = discovery.index ?? fallbackIndex;
+  const searchIndex = discovery.searchIndex ?? index;
   const { path } = navigation.state;
   const { setPath } = navigation;
   const currentId = path[path.length - 1] ?? rootId;
@@ -122,34 +130,44 @@ export function FamilyExplorer({ tree, onPersonClick, onAddChild }: FamilyExplor
     () => getFamilyBranchGroups(index, currentId, rootId),
     [index, currentId, rootId]
   );
-  const [query, setQuery] = useState('');
+  const { query, setQuery } = discovery;
   const [searchOpen, setSearchOpen] = useState(false);
   const searchRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
 
-  // Search the complete loaded tree, including collapsed descendants and
-  // disconnected branches. This lookup never changes stored relationships.
   const results = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase();
     if (!needle) return [];
-    return Array.from(index.people.values())
-      .filter(person => person.name.toLocaleLowerCase().includes(needle) || person.attributes?.maidenName?.toLocaleLowerCase().includes(needle))
+    const matches = new Set(discovery.remoteMatches);
+    return Array.from(searchIndex.people.values())
+      .filter(person => matches.has(person.id) || person.name.toLocaleLowerCase().includes(needle) || person.attributes?.maidenName?.toLocaleLowerCase().includes(needle))
       .sort((a, b) => a.name.localeCompare(b.name))
-      .slice(0, 12);
-  }, [index, query]);
+      .slice(0, 25);
+  }, [searchIndex, query, discovery.remoteMatches]);
 
   const explore = (personId: string) => {
     if (!index.people.has(personId)) return;
     const existing = path.indexOf(personId);
     if (existing >= 0) setPath(path.slice(0, existing + 1));
-    else setPath([...path, personId]);
+    else {
+      const household = householdBetween(index, currentId, personId);
+      if (household) navigation.setHousehold(currentId, household.id, [...path, personId]);
+      else setPath([...path, personId]);
+    }
     setQuery('');
     setSearchOpen(false);
   };
 
-  const focusSearchResult = (personId: string) => {
-    const trail = findFamilyLinePath(index, rootId, personId);
-    setPath(trail ?? [personId]); // A disconnected relative can still be focused.
+  const focusSearchResult = async (personId: string) => {
+    const trail = findFamilyLinePath(index, path[0] ?? rootId, personId);
+    if (trail) setPath(trail);
+    else if (index.people.has(personId)) navigation.enterPerspective([personId]);
+    else {
+      const response = await discovery.load(personId);
+      if (!response) return;
+      if (response.path && path[0] === rootId) setPath(response.path);
+      else navigation.enterPerspective([personId]);
+    }
     setQuery('');
     setSearchOpen(false);
   };
@@ -164,10 +182,6 @@ export function FamilyExplorer({ tree, onPersonClick, onAddChild }: FamilyExplor
     contentRef.current?.scrollTo({ top: 0, behavior: 'auto' });
   }, [currentId]);
 
-  // A concurrently deleted or unlinked person must never strand navigation.
-  useEffect(() => {
-    if (!index.people.has(currentId)) setPath([rootId]);
-  }, [index, currentId, rootId, setPath]);
 
   useEffect(() => {
     const selected = navigation.state.households[currentId];
@@ -195,7 +209,7 @@ export function FamilyExplorer({ tree, onPersonClick, onAddChild }: FamilyExplor
   }, [searchOpen]);
 
   if (!family) {
-    return <p className="p-6 text-sm text-[#52615c]">This family branch is not available in the current tree.</p>;
+    return <div className="p-6 text-sm text-[#52615c]"><p role="status">{discovery.pending ? "Loading family branch…" : discovery.error || "This family branch is not available in the current tree."}</p><button type="button" onClick={() => void discovery.load(currentId)} className="min-h-11 text-[#14564f] underline">Retry</button><button type="button" onClick={navigation.reset} className="ml-4 min-h-11 text-[#14564f] underline">Back to Family Root</button></div>;
   }
 
   const { anchor, units, otherChildren, totalChildren, selectedLineChildId } = family;
@@ -245,7 +259,7 @@ export function FamilyExplorer({ tree, onPersonClick, onAddChild }: FamilyExplor
                 onChange={event => { setQuery(event.target.value); setSearchOpen(true); }}
                 onFocus={() => setSearchOpen(true)}
                 onKeyDown={event => {
-                  if (event.key === 'Enter' && results[0]) focusSearchResult(results[0].id);
+                  if (event.key === 'Enter' && results.length === 1 && !discovery.searchLoading) focusSearchResult(results[0].id);
                 }}
                 placeholder="Search family members..."
                 className="w-full min-w-0 bg-transparent text-sm text-[#183f38] outline-none placeholder:text-[#52615c]"
@@ -268,7 +282,7 @@ export function FamilyExplorer({ tree, onPersonClick, onAddChild }: FamilyExplor
                 className="absolute left-0 right-0 top-full z-40 mt-1 max-h-72 overflow-y-auto rounded-xl border border-[#c7dcd1] bg-white p-1.5 shadow-lg"
               >
                 {results.length === 0 ? (
-                  <p className="p-3 text-sm text-[#52615c]">No matching family members in this tree.</p>
+                  <p className="p-3 text-sm text-[#52615c]">{discovery.searchLoading ? 'Searching the family…' : discovery.searchError ? 'Search unavailable — try again.' : 'No matching family members.'}</p>
                 ) : results.map(person => (
                   <div key={person.id} className="flex items-center gap-1 rounded-lg hover:bg-[#f4f8f5]">
                     <button
@@ -281,9 +295,10 @@ export function FamilyExplorer({ tree, onPersonClick, onAddChild }: FamilyExplor
                       <Avatar src={person.profileImage} name={person.name} size="sm" />
                       <span className="min-w-0">
                         <span className="block truncate text-sm font-semibold text-[#651a1a]">{person.name}</span>
-                        <span className="block truncate text-[11px] text-[#52615c]">
-                          {person.attributes?.birthYear ?? person.birthDate?.slice(0, 4) ?? 'Birth year unknown'} · {(person.parentIds ?? []).map(id => index.people.get(id)?.name).filter(Boolean).join(' · ') || 'Parentage not recorded'}
+                        <span className="block text-[11px] text-[#52615c]">
+                          {searchDetails(person, searchIndex)}
                         </span>
+                        {ambiguousMatch(person, results, searchIndex) && <span className="block text-xs text-amber-800">Similar identifying details — review may be needed</span>}
                       </span>
                       <ChevronRight className="ml-auto h-4 w-4 shrink-0 text-[#14564f]" aria-hidden="true" />
                     </button>
@@ -301,26 +316,14 @@ export function FamilyExplorer({ tree, onPersonClick, onAddChild }: FamilyExplor
             )}
           </div>
         </div>
-        <nav aria-label="Current family lineage" className="mt-2 flex max-w-full flex-wrap items-center gap-1 text-xs text-[#52615c]">
-          {path.map((id, i) => (
-            <span key={id + ':' + i} className="inline-flex items-center gap-1">
-              {i > 0 && <ChevronRight className="h-3.5 w-3.5 text-[#7b9288]" aria-hidden="true" />}
-              <button
-                type="button"
-                aria-current={i === path.length - 1 ? 'location' : undefined}
-                onClick={() => setPath(path.slice(0, i + 1))}
-                className={'min-h-8 rounded-lg px-2 hover:bg-[#e7f3ef] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#14635b] ' +
-                  (i === path.length - 1 ? 'font-semibold text-[#651a1a]' : 'text-[#14564f]')}
-              >
-                {index.people.get(id)?.name ?? id}
-              </button>
-            </span>
-          ))}
-        </nav>
+        <TreeBreadcrumb index={index} navigation={navigation} />
+        {discovery.pending && <p role="status" className="text-xs text-[#52615c]">Loading branch…</p>}
+        {discovery.error && <button type="button" className="text-xs text-amber-800 underline" onClick={() => void discovery.load(currentId)}>{discovery.error}</button>}
       </div>
 
+      <style>{`@keyframes tree-branch-reveal { from { opacity: 0; transform: translateY(8px) } to { opacity: 1; transform: translateY(0) } } @keyframes tree-ancestry-reveal { from { opacity: 0; transform: translateY(10px) } to { opacity: 1; transform: translateY(0) } }`}</style>
       <div ref={contentRef} className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden bg-[#fbfcfb] px-4 py-6 sm:px-7 sm:py-8">
-        <div key={currentId} className="mx-auto w-full max-w-[1360px]">
+        <div key={currentId} className="mx-auto w-full max-w-[1360px] motion-safe:animate-[tree-branch-reveal_250ms_ease-out]">
           <div className="mb-6 flex flex-col items-center">
             <button
               type="button"
@@ -335,7 +338,8 @@ export function FamilyExplorer({ tree, onPersonClick, onAddChild }: FamilyExplor
                 </span>
               </span>
             </button>
-            {navigation.available && <InlineTreeAncestry person={anchor} index={index} represented={(anchor.parentIds ?? []).filter(id => path.slice(0,-1).includes(id) || path.slice(0,-1).some(ancestorId => getFamilyBranchGroups(index, ancestorId, rootId)?.units.some(unit => unit.children.some(child => child.id === anchor.id) && unit.spouse.id === id)))} navigation={navigation} onProfile={person => onPersonClick(person.id)} label />}
+            {navigation.available && <InlineTreeAncestry person={anchor} index={index} represented={(anchor.parentIds ?? []).filter(id => path.slice(0,-1).includes(id) || path.slice(0,-1).some(ancestorId => getFamilyBranchGroups(index, ancestorId, rootId)?.units.some(unit => unit.children.some(child => child.id === anchor.id) && unit.spouse.id === id)))} navigation={navigation} onProfile={person => onPersonClick(person.id)} onLoad={id => { void discovery.load(id); }} label />}
+            {currentId !== path[0] && <button type="button" onClick={() => navigation.enterPerspective([currentId])} className="min-h-11 rounded-lg px-3 text-xs font-semibold text-[#14564f] hover:bg-[#e7f3ef]">Start tree here</button>}
             <span className="h-5 w-px bg-[#9dbeb0]" aria-hidden="true" />
             <span className="rounded-full bg-[#e7f3ef] px-3 py-1 text-[11px] font-semibold text-[#14564f]">
               {units.length} {units.length === 1 ? 'recorded marriage' : 'recorded marriages'} · {totalChildren} {totalChildren === 1 ? 'child' : 'children'}
@@ -344,14 +348,14 @@ export function FamilyExplorer({ tree, onPersonClick, onAddChild }: FamilyExplor
 
           {units.length > 0 && (
             <div className="w-full overflow-x-auto pb-5">
-              <div className="mx-auto flex w-max min-w-full snap-x snap-mandatory items-start justify-center gap-4">
+              <div className="mx-auto flex w-full flex-col gap-3 sm:w-max sm:min-w-full sm:flex-row sm:snap-x sm:snap-mandatory sm:items-start sm:justify-center sm:gap-4">
               {units.map((unit, i) => (
                 <article
                   key={unit.id}
                   aria-label={'Family with ' + unit.spouse.name}
                   data-household-id={unit.id}
                   className={
-                    'w-[min(84vw,350px)] shrink-0 snap-center rounded-xl border bg-white p-4 sm:w-[330px] ' +
+                    'w-full shrink-0 snap-center rounded-xl border bg-white p-4 sm:w-[330px] ' +
                     (unit.id === selectedHousehold || unit.children.some(child => child.id === selectedLineChildId)
                       ? 'border-[#a76d6d]' : 'border-[#d3e4dc]')
                   }
@@ -359,7 +363,7 @@ export function FamilyExplorer({ tree, onPersonClick, onAddChild }: FamilyExplor
                   <div className="border-b border-[#e0e9e4] pb-3">
                     <div className="mb-3 flex items-center gap-2 text-xs font-semibold text-[#52615c]">
                       <Heart className="h-4 w-4 text-[#aa822f]" aria-hidden="true" />
-                      {i === 0 ? '1st' : i === 1 ? '2nd' : i === 2 ? '3rd' : String(i + 1) + 'th'} recorded marriage
+                      {ordinal(i + 1)} household
                     </div>
                     <button
                       type="button"
@@ -370,11 +374,13 @@ export function FamilyExplorer({ tree, onPersonClick, onAddChild }: FamilyExplor
                       <Avatar src={unit.spouse.profileImage} name={unit.spouse.name} size="sm" />
                       <span className="min-w-0 flex-1 truncate font-serif text-base font-semibold text-[#651a1a]">{unit.spouse.name}</span>
                     </button>
-                    {navigation.available && <InlineTreeAncestry person={unit.spouse} index={index} represented={[]} navigation={navigation} onProfile={person => onPersonClick(person.id)} label />}
+                    {navigation.available && <InlineTreeAncestry person={unit.spouse} spouse index={index} represented={[]} navigation={navigation} onProfile={person => onPersonClick(person.id)} onLoad={id => { void discovery.load(id); }} label />}
                     <p className="mt-1 text-xs text-[#52615c]">
                       {unit.children.length} {unit.children.length === 1 ? 'child' : 'children'} linked to both parents
                     </p>
                   </div>
+                  <button type="button" aria-expanded={selectedHousehold === unit.id || (selectedHousehold === undefined && units.length === 1)} onClick={() => navigation.setHousehold(currentId, selectedHousehold === unit.id || (selectedHousehold === undefined && units.length === 1) ? null : unit.id, path)} className="mt-2 flex min-h-11 w-full items-center justify-between rounded-lg border border-[#d6e5de] px-3 text-xs font-semibold text-[#14564f] sm:hidden"><span>{unit.children.length + unit.spouseOnlyChildren.length} recorded children</span><span>{selectedHousehold === unit.id || (selectedHousehold === undefined && units.length === 1) ? 'Hide −' : 'Show +'}</span></button>
+                  <div className={selectedHousehold === unit.id || (selectedHousehold === undefined && units.length === 1) ? 'block' : 'hidden sm:block'}>
                   <div className="mx-auto h-5 w-px bg-[#9dbeb0]" aria-hidden="true" />
                   <FamilyChildren
                     key={unit.id + ':' + currentId}
@@ -411,6 +417,7 @@ export function FamilyExplorer({ tree, onPersonClick, onAddChild }: FamilyExplor
                       <Plus className="h-4 w-4" aria-hidden="true" /> Add or link child
                     </button>
                   )}
+                  </div>
                 </article>
               ))}
               </div>
@@ -455,3 +462,4 @@ export function FamilyExplorer({ tree, onPersonClick, onAddChild }: FamilyExplor
     </section>
   );
 }
+
