@@ -2,7 +2,7 @@
 
 import type { FamilyIndex } from './family-branches';
 import type { TreeNavigation } from './TreeNavigationProvider';
-import { householdBetween } from './tree-navigation-utils';
+import { householdBetween, ordinal } from './tree-navigation-utils';
 
 export function TreeBreadcrumb({ index, navigation }: { index: FamilyIndex; navigation: TreeNavigation }) {
   const { path, households } = navigation.state;
@@ -21,7 +21,7 @@ export function TreeBreadcrumb({ index, navigation }: { index: FamilyIndex; navi
       if (!id || !household) return null;
       const member = index.people.get(id);
       const pos = (member?.spouses ?? (member?.spouse ? [member.spouse] : [])).findIndex(spouse => household === 'marriage:' + id + ':' + spouse.id);
-      return <span className="shrink-0 text-[#14564f]">› {pos >= 0 ? 'Household ' + (pos + 1) : 'Other children'}</span>;
+      return <span className="shrink-0 text-[#14564f]">› {pos >= 0 ? ordinal(pos + 1) + ' household' : 'Other children'}</span>;
     })()}
   </nav>;
 }

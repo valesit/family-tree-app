@@ -19,14 +19,14 @@ export function householdBetween(index: FamilyIndex, parentId: string, childId: 
 export function searchDetails(person: TreeNode, index: FamilyIndex) {
   return [
     person.attributes?.birthYear ?? person.birthDate?.slice(0, 4) ?? 'Birth year unknown',
-    (person.parentIds ?? []).map(id => index.people.get(id)?.name).filter(Boolean).join(' / ') || 'Parentage not recorded',
-    (person.spouses ?? (person.spouse ? [person.spouse] : [])).map(partner => partner.name).join(' / '),
+    (person.parentIds ?? []).map(id => index.people.get(id)?.name).filter((name): name is string => Boolean(name)).sort().join(' / ') || 'Parentage not recorded',
+    (person.spouses ?? (person.spouse ? [person.spouse] : [])).map(partner => partner.name).sort().join(' / '),
     person.attributes?.occupation,
   ].filter(Boolean).join(' · ');
 }
 
 export function ambiguousMatch(person: TreeNode, candidates: TreeNode[], index: FamilyIndex) {
-  const normalize = (value: string) => value.trim().toLocaleLowerCase();
+  const normalize = (value: string) => value.normalize('NFKC').replace(/[\u200B-\u200D\uFEFF]/g, '').replace(/\s+/g, ' ').trim().toLocaleLowerCase();
   return candidates.some(other => other.id !== person.id &&
     normalize(other.name) === normalize(person.name) &&
     normalize(searchDetails(other, index)) === normalize(searchDetails(person, index)));

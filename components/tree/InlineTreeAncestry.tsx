@@ -7,9 +7,9 @@ import type { TreeNavigation } from './TreeNavigationProvider';
 import { undisplayedParents } from './ancestry-visibility';
 import { useTreeViewOptional } from './TreeViewContext';
 
-export function InlineTreeAncestry({ person, index, represented, navigation, onProfile, visited = [], label = false, spouse = false, onLoad }: {
+export function InlineTreeAncestry({ person, index, represented, navigation, onProfile, visited = [], label = false, spouse = false, onLoad, onOpen }: {
   person: TreeNode; index: FamilyIndex; represented: string[]; navigation: TreeNavigation;
-  onProfile: (person: TreeNode) => void; visited?: string[]; label?: boolean; spouse?: boolean; onLoad?: (id: string) => void;
+  onProfile: (person: TreeNode) => void; visited?: string[]; label?: boolean; spouse?: boolean; onLoad?: (id: string) => void; onOpen?: () => void;
 }) {
   const gesture = useTreeViewOptional();
   const parents = undisplayedParents(index, person, represented, visited);
@@ -32,7 +32,7 @@ export function InlineTreeAncestry({ person, index, represented, navigation, onP
       {!parents.length && <button type="button" onClick={() => onLoad?.(person.id)} className="text-xs text-[#14564f] underline">Load recorded parents</button>}
       <span className="basis-full text-center text-xs text-[#52615c]">Recorded parents of {person.name}</span>
     </div>}
-    <button type="button" data-clickable="true" aria-expanded={open} aria-label={`${open ? 'Collapse' : 'Explore'} ancestors of ${person.name}`} title={open ? 'Collapse ancestry' : 'Explore ancestors'} onClick={() => { if (!gesture?.consumeIfSuppressClick()) { if (!open) onLoad?.(person.id); navigation.toggleAncestry(key); } }} className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-lg px-2 text-xs font-semibold text-[#14564f] transition-colors hover:bg-[#e7f3ef] focus-visible:outline-2 focus-visible:outline-[#14635b]">
+    <button type="button" data-clickable="true" aria-expanded={open} aria-label={`${open ? 'Collapse' : 'Explore'} ancestors of ${person.name}`} title={open ? 'Collapse ancestry' : 'Explore ancestors'} onClick={() => { if (!gesture?.consumeIfSuppressClick()) { if (!open) { onOpen?.(); onLoad?.(person.id); } navigation.toggleAncestry(key); } }} className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-lg px-2 text-xs font-semibold text-[#14564f] transition-colors hover:bg-[#e7f3ef] focus-visible:outline-2 focus-visible:outline-[#14635b]">
       <span aria-hidden="true" className="text-base">{open ? '⌄' : '⌃'}</span>{label && (open ? 'Hide ancestry' : spouse ? 'Explore spouse ancestry' : 'Explore ancestry')}
     </button>
   </div>;

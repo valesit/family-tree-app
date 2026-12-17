@@ -374,7 +374,7 @@ export function FamilyExplorer({ tree, onPersonClick, onAddChild }: FamilyExplor
                       <Avatar src={unit.spouse.profileImage} name={unit.spouse.name} size="sm" />
                       <span className="min-w-0 flex-1 truncate font-serif text-base font-semibold text-[#651a1a]">{unit.spouse.name}</span>
                     </button>
-                    {navigation.available && <InlineTreeAncestry person={unit.spouse} spouse index={index} represented={[]} navigation={navigation} onProfile={person => onPersonClick(person.id)} onLoad={id => { void discovery.load(id); }} label />}
+                    {navigation.available && <InlineTreeAncestry person={unit.spouse} spouse onOpen={() => navigation.setHousehold(currentId, unit.id, path)} index={index} represented={[]} navigation={navigation} onProfile={person => onPersonClick(person.id)} onLoad={id => { void discovery.load(id); }} label />}
                     <p className="mt-1 text-xs text-[#52615c]">
                       {unit.children.length} {unit.children.length === 1 ? 'child' : 'children'} linked to both parents
                     </p>

@@ -26,7 +26,7 @@ test('14 children stay split 2/8/4, with a specific household breadcrumb', () =>
 });
 test('search review flags two indistinguishable records without deduplicating them', () => {
   const john = person('john1','John Mutseyami',['samu']);
-  const john2 = person('john2','John Mutseyami',['samu']);
+  const john2 = person('john2','John  Mutseyami',['samu']);
   const root = person('samu'); root.children = [john,john2];
   const index = branches.indexFamilyTree(root);
   assert.equal(ambiguousMatch(john,[john,john2],index),true);

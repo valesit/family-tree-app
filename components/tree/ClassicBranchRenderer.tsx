@@ -73,7 +73,7 @@ function Branch({ person, index, navigation, actions, trail, represented }: {
   ];
   const containing = groups.find(group => [...group.children, ...group.spouseOnly].some(child => child.id === nextId));
   const stored = navigation.state.households[person.id];
-  const activeId = containing?.id ?? (stored === undefined && groups.length === 1 ? groups[0].id : stored);
+  const activeId = containing?.id ?? (stored === undefined && (groups.length === 1 || units.length === 1) ? groups[0].id : stored);
   const active = groups.find(group => group.id === activeId);
   const run = (fn: () => void) => { if (!gesture?.consumeIfSuppressClick()) fn(); };
   const childCard = (child: TreeNode, parents: string[]) => {
@@ -82,12 +82,13 @@ function Branch({ person, index, navigation, actions, trail, represented }: {
     if (next) return <Branch key={child.id} person={child} index={index} navigation={navigation} actions={actions} trail={[...trail, child.id]} represented={parents} />;
     return <div key={child.id} className="flex flex-col items-center">
       <Person person={child} index={index} navigation={navigation} actions={actions} represented={parents} />
-      {hasChildren && !trail.includes(child.id) && <button type="button" className={actionClass} onClick={() => run(() => navigation.setPath([...trail, child.id]))}>Explore children ↓</button>}
+      {hasChildren && !trail.includes(child.id) && <button type="button" aria-label={'Explore descendants of ' + child.name} className={actionClass} onClick={() => run(() => navigation.setPath([...trail, child.id]))}>Explore children ↓</button>}
     </div>;
   };
   const renderChildren = (children: TreeNode[], parents: string[]) => {
     const valid = children.filter(child => !trail.includes(child.id));
     const selected = valid.find(child => child.id === nextId);
+    if (nextId && !selected && valid.length) return <div className="flex max-w-[720px] flex-wrap justify-center gap-1">{valid.map(child => <button key={child.id} type="button" className={actionClass} onClick={() => run(() => navigation.setPath([...trail, child.id]))}>{child.name}</button>)}</div>;
     if (selected) return <div className="flex flex-col items-center gap-3">
       {valid.length > 1 && <div className="flex max-w-[720px] flex-wrap justify-center gap-1 rounded-lg border border-dashed border-[#d6e5de] p-2">
         <span className="basis-full text-center text-xs text-[#52615c]">Other children in this household</span>
