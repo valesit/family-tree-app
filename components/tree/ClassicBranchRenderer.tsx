@@ -24,7 +24,8 @@ type Actions = {
 const actionClass = 'min-h-11 rounded-lg px-3 py-2 text-xs font-semibold text-[#14564f] hover:bg-[#e7f3ef] focus-visible:outline-2 focus-visible:outline-[#14635b]';
 const lineClass = 'mx-auto h-5 w-px bg-[#8eafa4]';
 
-function Person({ onExplore, person, index, navigation, represented, actions }: {
+function Person({ compact, onExplore, person, index, navigation, represented, actions }: {
+  compact?: boolean;
   onExplore?: () => void;
   person: TreeNode; index: FamilyIndex; navigation: TreeNavigation; represented: string[]; actions: Actions;
 }) {
@@ -35,13 +36,13 @@ function Person({ onExplore, person, index, navigation, represented, actions }: 
   const focused = navigation.state.path.at(-1) === person.id;
   return <div className="flex min-w-[185px] flex-col items-center">
     <InlineTreeAncestry person={person} index={index} represented={represented} navigation={navigation} onProfile={actions.onProfile} onLoad={actions.onLoad} />
-    <div data-lineage-person={person.id} className={`relative flex w-[185px] items-center rounded-xl border bg-white shadow-sm transition-colors ${focused ? 'border-[#a76d6d] ring-1 ring-[#a76d6d]' : 'border-[#d5e3dc]'}`}>
+    <div data-lineage-person={person.id} className={`relative flex ${compact ? 'w-[min(340px,calc(100vw-72px))]' : 'w-[185px]'} items-center rounded-xl border bg-white shadow-sm transition-colors ${focused ? 'border-[#a76d6d] ring-1 ring-[#a76d6d]' : 'border-[#d5e3dc]'}`}>
       <button type="button" data-clickable="true" aria-label={onExplore ? 'Explore descendants of ' + person.name : 'View profile of ' + person.name}
         onClick={() => run(onExplore ?? (() => actions.onProfile(person)))}
-        className="flex min-h-[84px] min-w-0 flex-1 items-center gap-2 rounded-xl py-2 pl-2 pr-8 text-left hover:bg-[#f0f8f5] focus-visible:outline-[#14635b]">
+        className={`flex min-w-0 flex-1 items-center gap-2 rounded-xl pl-2 pr-8 text-left hover:bg-[#f0f8f5] focus-visible:outline-[#14635b] ${compact ? 'min-h-16 py-1' : 'min-h-[84px] py-2'}`}>
         <Avatar src={person.profileImage} name={person.name} size="md" />
         <span className="min-w-0 break-words font-serif text-[15px] font-semibold text-[#651a1a]">{person.name}
-          <span className="block font-sans text-xs font-normal text-[#52615c]">{person.attributes?.birthYear ?? person.birthDate?.slice(0,4) ?? 'Birth year unknown'}</span>
+          {(!compact || person.attributes?.birthYear || person.birthDate) && <span className="block font-sans text-xs font-normal text-[#52615c]">{person.attributes?.birthYear ?? person.birthDate?.slice(0,4) ?? 'Birth year unknown'}</span>}
           <span className="block font-sans text-xs font-normal text-[#14564f]">{onExplore ? 'Explore branch ↓' : 'View profile'}</span>
           {person.isVerified === false && <span className="block font-sans text-[10px] font-normal text-amber-700">Unverified</span>}
         </span>
@@ -81,15 +82,15 @@ function Branch({ person, index, navigation, actions, trail, represented }: {
   const childCard = (child: TreeNode, parents: string[]) => {
     const family = getFamilyBranchGroups(index, child.id, navigation.state.path[0]);
     const canExplore = family && (family.totalChildren > 0 || family.units.length > 0);
-    return <Person key={child.id} person={child} index={index} navigation={navigation} actions={actions}
+    return <Person compact={actions.mobile} key={child.id} person={child} index={index} navigation={navigation} actions={actions}
       represented={parents} onExplore={canExplore ? () => navigation.setPath([...trail, child.id]) : undefined} />;
   };
   const renderChildren = (children: TreeNode[], parents: string[]) => {
     const valid = children.filter(child => !trail.includes(child.id));
-    const columns = actions.mobile ? 'grid-cols-1' : valid.length === 1 ? 'grid-cols-1'
+    const columns = actions.mobile ? 'grid-cols-1 gap-2' : valid.length === 1 ? 'grid-cols-1'
       : valid.length === 2 ? 'grid-cols-2' : valid.length === 3 ? 'grid-cols-2 lg:grid-cols-3'
       : 'grid-cols-2 lg:grid-cols-4';
-    return <><div className={'grid items-start justify-items-center gap-4 ' + columns}>{valid.slice(0, shownCount).map(child => childCard(child, parents))}</div>{valid.length > shownCount && <button type="button" className={actionClass} onClick={() => setShownCount(count => count + 12)}>Show more children ({valid.length - shownCount} remaining)</button>}</>;
+    return <><div className={'grid items-start justify-items-center sm:gap-4 ' + columns}>{valid.slice(0, shownCount).map(child => childCard(child, parents))}</div>{valid.length > shownCount && <button type="button" className={actionClass} onClick={() => setShownCount(count => count + 12)}>Show more children ({valid.length - shownCount} remaining)</button>}</>;
   };
   return <section className="flex max-w-full flex-col items-center gap-1" aria-label={`Family branch of ${person.name}`}>
     <Person person={person} index={index} navigation={navigation} actions={actions} represented={represented} />
