@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTreeDiscovery } from './useTreeDiscovery';
 import { TreeBreadcrumb } from './TreeBreadcrumb';
 import { ambiguousMatch, searchDetails, ordinal, householdBetween } from './tree-navigation-utils';
@@ -24,7 +24,8 @@ type Actions = {
 const actionClass = 'min-h-11 rounded-lg px-3 py-2 text-xs font-semibold text-[#14564f] hover:bg-[#e7f3ef] focus-visible:outline-2 focus-visible:outline-[#14635b]';
 const lineClass = 'mx-auto h-5 w-px bg-[#8eafa4]';
 
-function Person({ person, index, navigation, represented, actions }: {
+function Person({ onExplore, person, index, navigation, represented, actions }: {
+  onExplore?: () => void;
   person: TreeNode; index: FamilyIndex; navigation: TreeNavigation; represented: string[]; actions: Actions;
 }) {
   const gesture = useTreeViewOptional();
@@ -35,16 +36,19 @@ function Person({ person, index, navigation, represented, actions }: {
   return <div className="flex min-w-[185px] flex-col items-center">
     <InlineTreeAncestry person={person} index={index} represented={represented} navigation={navigation} onProfile={actions.onProfile} onLoad={actions.onLoad} />
     <div data-lineage-person={person.id} className={`relative flex w-[185px] items-center rounded-xl border bg-white shadow-sm transition-colors ${focused ? 'border-[#a76d6d] ring-1 ring-[#a76d6d]' : 'border-[#d5e3dc]'}`}>
-      <button type="button" data-clickable="true" onClick={() => run(() => actions.onProfile(person))} className="flex min-h-[84px] min-w-0 flex-1 items-center gap-2 px-3 py-2 text-left">
+      <button type="button" data-clickable="true" aria-label={onExplore ? 'Explore descendants of ' + person.name : 'View profile of ' + person.name}
+        onClick={() => run(onExplore ?? (() => actions.onProfile(person)))}
+        className="flex min-h-[84px] min-w-0 flex-1 items-center gap-2 rounded-xl py-2 pl-2 pr-8 text-left hover:bg-[#f0f8f5] focus-visible:outline-[#14635b]">
         <Avatar src={person.profileImage} name={person.name} size="md" />
         <span className="min-w-0 break-words font-serif text-[15px] font-semibold text-[#651a1a]">{person.name}
           <span className="block font-sans text-xs font-normal text-[#52615c]">{person.attributes?.birthYear ?? person.birthDate?.slice(0,4) ?? 'Birth year unknown'}</span>
-          <span className="block font-sans text-xs font-normal text-[#14564f]">View profile</span>
+          <span className="block font-sans text-xs font-normal text-[#14564f]">{onExplore ? 'Explore branch ↓' : 'View profile'}</span>
           {person.isVerified === false && <span className="block font-sans text-[10px] font-normal text-amber-700">Unverified</span>}
         </span>
       </button>
       <button type="button" data-clickable="true" aria-label={`Actions for ${person.name}`} aria-expanded={menu} onClick={() => run(() => setMenu(value => !value))} className="absolute right-1 top-1 min-h-8 min-w-8 rounded text-lg text-[#52615c] hover:bg-[#e7f3ef]">⋯</button>
       {menu && <div className="absolute right-0 top-8 z-50 flex w-44 flex-col rounded-lg border border-[#d6e5de] bg-white shadow-xl">
+        {onExplore && <button className={actionClass} onClick={() => run(() => { setMenu(false); actions.onProfile(person); })}>View profile</button>}
         <button className={actionClass} onClick={() => run(() => { setMenu(false); navigation.enterPerspective([person.id]); })}>Start tree here</button>
         {parents.length > 0 && <button className={actionClass} onClick={() => run(() => { setMenu(false); navigation.enterPerspective([parents[0].id, person.id]); })}>Explore birth family</button>}
         {actions.onAddChild && <button className={actionClass} onClick={() => run(() => { setMenu(false); actions.onAddChild?.(person.id); })}>Add or link child</button>}
@@ -61,7 +65,6 @@ function Branch({ person, index, navigation, actions, trail, represented }: {
   const gesture = useTreeViewOptional();
   const [shownCount, setShownCount] = useState(12);
   const family = getFamilyBranchGroups(index, person.id, navigation.state.path[0]);
-  const nextId = navigation.state.path[trail.length];
   if (!family) return null;
   const units = family.units.map((unit, i) => ({
     id: unit.id, title: `${ordinal(i+1)} household · ${unit.spouse.name}`, spouse: unit.spouse,
@@ -71,32 +74,22 @@ function Branch({ person, index, navigation, actions, trail, represented }: {
     ...units,
     ...(family.otherChildren.length ? [{ id: `other:${person.id}`, title: 'Other recorded children', children: family.otherChildren, spouseOnly: [] }] : []),
   ];
-  const containing = groups.find(group => [...group.children, ...group.spouseOnly].some(child => child.id === nextId));
   const stored = navigation.state.households[person.id];
-  const activeId = containing?.id ?? (stored === undefined && (groups.length === 1 || units.length === 1) ? groups[0].id : stored);
+  const activeId = (stored === undefined && (groups.length === 1 || units.length === 1) ? groups[0].id : stored);
   const active = groups.find(group => group.id === activeId);
   const run = (fn: () => void) => { if (!gesture?.consumeIfSuppressClick()) fn(); };
   const childCard = (child: TreeNode, parents: string[]) => {
-    const next = nextId === child.id && !trail.includes(child.id);
-    const hasChildren = (getFamilyBranchGroups(index, child.id, navigation.state.path[0])?.totalChildren ?? 0) > 0;
-    if (next) return <Branch key={child.id} person={child} index={index} navigation={navigation} actions={actions} trail={[...trail, child.id]} represented={parents} />;
-    return <div key={child.id} className="flex flex-col items-center">
-      <Person person={child} index={index} navigation={navigation} actions={actions} represented={parents} />
-      {hasChildren && !trail.includes(child.id) && <button type="button" aria-label={'Explore descendants of ' + child.name} className={actionClass} onClick={() => run(() => navigation.setPath([...trail, child.id]))}>Explore children ↓</button>}
-    </div>;
+    const family = getFamilyBranchGroups(index, child.id, navigation.state.path[0]);
+    const canExplore = family && (family.totalChildren > 0 || family.units.length > 0);
+    return <Person key={child.id} person={child} index={index} navigation={navigation} actions={actions}
+      represented={parents} onExplore={canExplore ? () => navigation.setPath([...trail, child.id]) : undefined} />;
   };
   const renderChildren = (children: TreeNode[], parents: string[]) => {
     const valid = children.filter(child => !trail.includes(child.id));
-    const selected = valid.find(child => child.id === nextId);
-    if (nextId && !selected && valid.length) return <div className="flex max-w-[720px] flex-wrap justify-center gap-1">{valid.map(child => <button key={child.id} type="button" className={actionClass} onClick={() => run(() => navigation.setPath([...trail, child.id]))}>{child.name}</button>)}</div>;
-    if (selected) return <div className="flex flex-col items-center gap-3">
-      {valid.length > 1 && <div className="flex max-w-[720px] flex-wrap justify-center gap-1 rounded-lg border border-dashed border-[#d6e5de] p-2">
-        <span className="basis-full text-center text-xs text-[#52615c]">Other children in this household</span>
-        {valid.filter(child => child.id !== selected.id).map(child => <button key={child.id} type="button" className={actionClass} onClick={() => run(() => navigation.setPath([...trail, child.id]))}>{child.name}</button>)}
-      </div>}
-      {childCard(selected, parents)}
-    </div>;
-    return <><div className={'grid items-start justify-items-center gap-4 ' + (actions.mobile ? 'grid-cols-1' : 'grid-cols-2 xl:grid-cols-3')}>{valid.slice(0, shownCount).map(child => childCard(child, parents))}</div>{valid.length > shownCount && <button type="button" className={actionClass} onClick={() => setShownCount(count => count + 12)}>Show more children ({valid.length - shownCount} remaining)</button>}</>;
+    const columns = actions.mobile ? 'grid-cols-1' : valid.length === 1 ? 'grid-cols-1'
+      : valid.length === 2 ? 'grid-cols-2' : valid.length === 3 ? 'grid-cols-2 lg:grid-cols-3'
+      : 'grid-cols-2 lg:grid-cols-4';
+    return <><div className={'grid items-start justify-items-center gap-4 ' + columns}>{valid.slice(0, shownCount).map(child => childCard(child, parents))}</div>{valid.length > shownCount && <button type="button" className={actionClass} onClick={() => setShownCount(count => count + 12)}>Show more children ({valid.length - shownCount} remaining)</button>}</>;
   };
   return <section className="flex max-w-full flex-col items-center gap-1" aria-label={`Family branch of ${person.name}`}>
     <Person person={person} index={index} navigation={navigation} actions={actions} represented={represented} />
@@ -141,6 +134,11 @@ function focusPerson(index: FamilyIndex, rootId: string, id: string, navigation:
 
 export function ClassicNavigationBar({ tree, index, navigation, discovery }: { tree: TreeNode; index: FamilyIndex; navigation: TreeNavigation; discovery: ReturnType<typeof useTreeDiscovery> }) {
   const { query, setQuery } = discovery;
+  const lineage = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const nav = lineage.current?.querySelector('nav');
+    if (nav) nav.scrollLeft = nav.scrollWidth;
+  }, [navigation.state.path, navigation.state.households]);
   const root = index.people.get(navigation.state.path[0]) ?? tree;
   const needle = query.trim().toLocaleLowerCase();
   const searchIndex = discovery.searchIndex ?? index;
@@ -157,7 +155,7 @@ export function ClassicNavigationBar({ tree, index, navigation, discovery }: { t
     setQuery('');
   };
   return <div className="relative z-20 flex shrink-0 flex-wrap items-center gap-2 border-b border-[#d6e5de] bg-white px-3 py-2" data-tree-controls>
-    <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
+    <div ref={lineage} className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
       {navigation.state.history.length > 0 && <button type="button" className={actionClass + ' shrink-0'} onClick={navigation.back}>← Previous family view</button>}
       <TreeBreadcrumb index={index} navigation={navigation} />
       {root.id !== tree.id && <button type="button" className={actionClass + ' shrink-0'} onClick={navigation.reset}>Family root</button>}
@@ -172,7 +170,7 @@ export function ClassicNavigationBar({ tree, index, navigation, discovery }: { t
 }
 
 export function ClassicBranchRenderer({ tree, index, navigation, ...actions }: { tree: TreeNode; index: FamilyIndex; navigation: TreeNavigation } & Actions) {
-  const trail = actions.mobile ? navigation.state.path : [navigation.state.path[0]];
+  const trail = navigation.state.path;
   const root = index.people.get(trail.at(-1) ?? tree.id);
   const parentId = trail.at(-2);
   const household = parentId && root ? householdBetween(index, parentId, root.id) : null;
@@ -181,9 +179,8 @@ export function ClassicBranchRenderer({ tree, index, navigation, ...actions }: {
   const select = (id: string) => { if (!gesture?.consumeIfSuppressClick()) focusPerson(index, root?.id ?? tree.id, id, navigation); };
   if (!root) return <div className="p-6 text-sm text-[#52615c]">Loading selected family branch… <button type="button" onClick={navigation.reset} className={actionClass}>Family root</button></div>;
   return <div className={'flex flex-col items-center gap-4 p-3 sm:p-5 ' + (actions.mobile ? 'w-full' : 'min-w-[420px]')}>
-    <style>{`@keyframes tree-branch-reveal { from { opacity: 0; transform: translateY(-10px) } to { opacity: 1; transform: translateY(0) } } @keyframes tree-ancestry-reveal { from { opacity: 0; transform: translateY(10px) } to { opacity: 1; transform: translateY(0) } }`}</style>
-    <Branch person={root} index={index} navigation={navigation} actions={actions} trail={actions.mobile && trail.at(-1) === root.id ? trail : [root.id]} represented={represented} />
+    <style>{`@keyframes tree-branch-reveal { from { opacity: 0 } to { opacity: 1 } } @keyframes tree-ancestry-reveal { from { opacity: 0; transform: translateY(10px) } to { opacity: 1; transform: translateY(0) } }`}</style>
+    <Branch key={root.id} person={root} index={index} navigation={navigation} actions={actions} trail={trail} represented={represented} />
     {!!tree.disconnectedBranches?.length && <div className="rounded-xl border border-dashed border-amber-300 bg-white p-3 text-center text-xs text-[#52615c]">Disconnected branches (no relationship implied)<div className="flex flex-wrap justify-center">{tree.disconnectedBranches.map(person => <button key={person.id} type="button" className={actionClass} onClick={() => select(person.id)}>{person.name}</button>)}</div></div>}
   </div>;
 }
-

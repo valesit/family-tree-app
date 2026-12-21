@@ -90,3 +90,20 @@ test('missing card measurement does not shrink an initial tree to fit-all size',
   assert.ok(readable.scale > fitted.scale);
   assert.ok(Number.isFinite(readable.x) && Number.isFinite(readable.y));
 });
+
+test('Classic keeps the last child above the bottom toolbar even with a tall ancestor area', () => {
+  const box = { x: 20, y: 350, width: 822, height: 405 };
+  const view = { width: 1363, height: 570, contentWidth: 862, contentHeight: 800 };
+  const { x, y, scale } = moduleRef.exports.classicHouseholdView(view, box);
+  assert.equal(scale, 1);
+  assert.equal(x + (box.x + box.width / 2) * scale, view.width / 2);
+  assert.ok(y + box.y * scale >= 0);
+  assert.ok(y + (box.y + box.height) * scale <= view.height - 48);
+});
+
+test('Classic starts oversized households at the top without shrinking names excessively', () => {
+  const box = { x: 10, y: 300, width: 440, height: 1200 };
+  const { y, scale } = moduleRef.exports.classicHouseholdView({ width: 680, height: 450 }, box);
+  assert.ok(scale >= 0.85);
+  assert.equal(y + box.y * scale, 8);
+});
