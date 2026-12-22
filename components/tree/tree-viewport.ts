@@ -110,3 +110,16 @@ export function zoomTreeAt(
     scale,
   };
 }
+
+/** Keep the active household readable even when earlier controls extend above it. */
+export function classicHouseholdView(view: TreeViewport, box: TreeBounds): TreeTransform {
+  const availableHeight = Math.max(1, view.height - 56);
+  const availableWidth = Math.max(1, view.width - 144);
+  const scale = Math.max(0.85, Math.min(1, availableWidth / box.width, availableHeight / box.height));
+  const top = 8 + Math.max(0, (availableHeight - box.height * scale) / 2);
+  return {
+    x: view.width / 2 - (box.x + box.width / 2) * scale,
+    y: top - box.y * scale,
+    scale,
+  };
+}

@@ -11,6 +11,7 @@ import { TreeViewProvider, useTreeViewOptional } from './TreeViewContext';
 import { Move } from 'lucide-react';
 import { collectDefaultExpandedIds, type AncestryDisplayMode } from './spouse-ancestry';
 import {
+  classicHouseholdView,
   fitWholeTree,
   preferredTreeView,
   zoomTreeAt,
@@ -175,14 +176,17 @@ function FamilyTreeInner({
       if (renderedScale > 0) {
         focus = {
           x: (targetRect.left - contentRect.left) / renderedScale,
-          y: ((ancestryElement || !personElement || !householdElement ? targetRect.top : Math.min(personElement.getBoundingClientRect().top, targetRect.top)) - contentRect.top) / renderedScale,
+          y: (targetRect.top - contentRect.top) / renderedScale,
           width: targetRect.width / renderedScale,
-          height: Math.min(targetRect.height / renderedScale, height * 0.75),
+          height: householdElement && !ancestryElement ? targetRect.height / renderedScale : Math.min(targetRect.height / renderedScale, height * 0.75),
         };
       }
     }
 
-    setTransform(preferredTreeView({ width, height, contentWidth, contentHeight }, focus));
+    const view = { width, height, contentWidth, contentHeight };
+    setTransform(householdElement && !ancestryElement && focus && contentHeight > height - 48
+      ? classicHouseholdView(view, focus)
+      : preferredTreeView(view, focus));
   }, [data, focusId, focusedClassic]);
 
   /**
@@ -242,15 +246,20 @@ function FamilyTreeInner({
   const previousAncestry = useRef<Record<string, boolean>>({});
   const { readCamera, saveCamera } = navigation;
   useEffect(() => {
-    if (!focusedClassic || mobileClassic) return;
+    if (!focusedClassic || mobileClassic) {
+      previousFocusKey.current = '';
+      return;
+    }
     const opened = Object.keys(navigation.state.ancestry).find(key => navigation.state.ancestry[key] && !previousAncestry.current[key]);
     previousAncestry.current = navigation.state.ancestry;
     if (previousFocusKey.current === focusKey) return;
     if (previousFocusKey.current && !wholeOverview) saveCamera(previousFocusKey.current, transformRef.current);
     if (wholeOverview) setWholeOverview(false);
-    previousFocusKey.current = focusKey;
+    userAdjustedViewRef.current = false;
+    viewModeRef.current = 'readable';
     const restored = readCamera(focusKey);
     const frame = window.requestAnimationFrame(() => {
+      previousFocusKey.current = focusKey;
       if (restored) setTransform(restored);
       else handleReadableView(opened?.split(':')[0]);
     });
@@ -261,9 +270,12 @@ function FamilyTreeInner({
   }, [focusedClassic, saveCamera]);
   useEffect(() => {
     if (!mobileClassic || !focusedClassic || !focusId) return;
-    const element = Array.from(contentRef.current?.querySelectorAll<HTMLElement>('[data-lineage-person]') ?? []).find(el => el.dataset.lineagePerson === focusId);
-    element?.scrollIntoView({ block: 'nearest' });
-  }, [focusId, focusedClassic, mobileClassic]);
+    const scroller = contentRef.current;
+    if (!scroller) return;
+    const household = scroller.querySelector<HTMLElement>('[data-focused-household]');
+    const top = household ? household.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop : 0;
+    scroller.scrollTo({ top, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+  }, [focusId, focusedClassic, mobileClassic, navigation.state.households]);
 
   const zoomFromCenter = useCallback((increment: number) => {
     const container = containerRef.current;
@@ -594,7 +606,7 @@ function FamilyTreeInner({
         className="pointer-events-none absolute bottom-3 left-3 max-w-[min(100%,20rem)] rounded-full border border-slate-200/80 bg-white/90 px-3 py-1.5 text-[11px] text-slate-500 shadow-sm backdrop-blur-sm sm:bottom-4 sm:left-4 sm:text-xs"
         role="note"
       >
-        <span className="hidden sm:inline">Drag to pan · Scroll or pinch to zoom · Tap a person for details</span>
+        <span className="hidden sm:inline">{focusedClassic && !wholeOverview ? 'Drag to pan · Scroll to zoom · ↓ opens a branch' : 'Drag to pan · Scroll or pinch to zoom · Tap a person for details'}</span>
         <span className="sm:hidden">Drag to pan · Pinch to zoom · Tap to view</span>
       </div>
       </div>
@@ -609,4 +621,3 @@ export function FamilyTree(props: FamilyTreeProps) {
     </TreeViewProvider>
   );
 }
-
