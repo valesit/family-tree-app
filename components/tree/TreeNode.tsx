@@ -35,6 +35,7 @@ interface TreeNodeProps {
   onSetRoot?: (personId: string) => void;
   rootPersonId?: string;
   onViewBirthFamily?: (personId: string, maidenName?: string) => void;
+  diagramSelection?: string;
   expandedNodes: Set<string>;
   toggleExpanded: (nodeId: string) => void;
   level: number;
@@ -143,7 +144,7 @@ function ChildLineageConnector({ personId }: { personId: string }) {
         <path
           d={`M ${geometry.startX} 0 V ${geometry.elbowY} H ${geometry.targetX} V ${geometry.targetY}`}
           fill="none"
-          stroke="#8eafa4"
+          stroke="#55796f"
           strokeWidth="1"
           strokeLinecap="square"
           strokeLinejoin="miter"
@@ -269,7 +270,7 @@ function ExplicitAncestorConnector({
         <path
           key={line.parentId}
           d={`M ${line.startX} ${line.startY} V ${line.midY} H ${line.targetX} V ${line.targetY}`}
-          stroke="#8eafa4"
+          stroke="#55796f"
           strokeWidth="1.5"
           strokeLinejoin="round"
           fill="none"
@@ -341,7 +342,7 @@ export function TreeNode({
   onSetRoot,
   rootPersonId,
   onViewBirthFamily,
-  expandedNodes,
+  diagramSelection, expandedNodes,
   toggleExpanded,
   level,
   isRoot = false,
@@ -485,7 +486,7 @@ export function TreeNode({
     };
 
     return (
-      <div className="relative" data-lineage-person={person.id}>
+      <div className="relative" data-lineage-person={person.id} data-diagram-selected={person.id === diagramSelection || undefined}>
         <div
           role="button"
           tabIndex={0}
@@ -540,7 +541,7 @@ export function TreeNode({
                 <span
                   className={clsx(
                     'absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 rounded-full border-2 border-[#fffefa]',
-                    person.isLiving ? 'bg-emerald-500' : 'bg-[#9d958f]'
+                    person.isLiving ? 'bg-emerald-500' : 'bg-white ring-1 ring-slate-500'
                   )}
                   title={person.isLiving ? 'Living' : 'Deceased'}
                 />
@@ -549,6 +550,7 @@ export function TreeNode({
           )}
 
           <div className="min-w-0 flex-1">
+            {!exportMode && ancestryMode === 'all' && <p className="mb-1 text-xs text-[#52615c]">{level < 0 ? -level + ' above root' : 'Generation ' + (level + 1)}</p>}
             {exportMode ? (
               <>
                 <p className="font-serif text-[17px] font-semibold leading-tight text-[#382a24]">{person.firstName}</p>
@@ -560,7 +562,8 @@ export function TreeNode({
                 data-clickable="true"
                 onClick={(event) => {
                   event.stopPropagation();
-                  if (treeView?.consumeIfSuppressClick()) event.preventDefault();
+                  if (ancestryMode === 'all') { event.preventDefault(); openQuickView(); }
+                  else if (treeView?.consumeIfSuppressClick()) event.preventDefault();
                 }}
                 className="group/name block rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-maroon-400"
                 title={`View ${person.firstName} ${person.lastName}'s profile`}
@@ -634,7 +637,7 @@ export function TreeNode({
     onSetRoot: effectiveSetRoot,
     rootPersonId: effectiveRootPersonId,
     onViewBirthFamily,
-    expandedNodes,
+    diagramSelection, expandedNodes,
     toggleExpanded,
     level,
     readOnly,
@@ -857,6 +860,7 @@ export function TreeNode({
 
                         onOpenSpouseAncestry={onOpenSpouseAncestry}
                         onExploreFamilyBranches={onExploreFamilyBranches}
+                        diagramSelection={diagramSelection}
                         expandedNodes={expandedNodes}
                         toggleExpanded={toggleExpanded}
                         level={level + 1}
@@ -882,7 +886,7 @@ export function TreeNode({
       {hasChildren && (
         <div className="flex flex-col items-center">
           <div className="relative h-10 w-10">
-            <span className="absolute left-1/2 top-0 h-full w-px -translate-x-1/2 bg-[#8eafa4]" aria-hidden />
+            <span className="absolute left-1/2 top-0 h-full w-px -translate-x-1/2 bg-[#55796f]" aria-hidden />
             {!exportMode && (
               <button
                 type="button"
@@ -890,7 +894,7 @@ export function TreeNode({
                   event.stopPropagation();
                   toggleExpanded(node.id);
                 }}
-                className="absolute left-1/2 top-1/2 ml-2 grid h-6 w-6 -translate-y-1/2 place-items-center rounded-full border border-[#bed8ce] bg-white text-[#14564f] shadow-sm opacity-80 transition hover:border-[#14635b] hover:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#14635b]"
+                className="absolute left-1/2 top-1/2 grid h-11 w-11 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border border-[#bed8ce] bg-white text-[#14564f] shadow-sm opacity-80 transition hover:border-[#14635b] hover:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#14635b]"
                 aria-expanded={isExpanded}
                 aria-label={isExpanded ? `Collapse ${node.firstName}'s descendants` : `Expand ${node.firstName}'s descendants`}
                 title={isExpanded ? 'Collapse branch' : 'Expand branch'}
@@ -912,10 +916,10 @@ export function TreeNode({
                 return (
                   <div key={child.id} className="relative flex flex-col items-center px-5">
                     {childCount > 1 && index > 0 && (
-                      <span className="absolute left-0 top-0 h-px w-1/2 bg-[#8eafa4]" aria-hidden />
+                      <span className="absolute left-0 top-0 h-px w-1/2 bg-[#55796f]" aria-hidden />
                     )}
                     {childCount > 1 && index < childCount - 1 && (
-                      <span className="absolute right-0 top-0 h-px w-1/2 bg-[#8eafa4]" aria-hidden />
+                      <span className="absolute right-0 top-0 h-px w-1/2 bg-[#55796f]" aria-hidden />
                     )}
 
                     <ChildLineageConnector personId={child.id} />
@@ -935,6 +939,7 @@ export function TreeNode({
 
                         onOpenSpouseAncestry={onOpenSpouseAncestry}
                         onExploreFamilyBranches={onExploreFamilyBranches}
+                        diagramSelection={diagramSelection}
                         expandedNodes={expandedNodes}
                         toggleExpanded={toggleExpanded}
                         level={level + 1}

@@ -8,6 +8,7 @@ import { ArrowRight, Globe2, Images, MessageCircle, RefreshCw } from 'lucide-rea
 import { Button } from '@/components/ui';
 import { ForumComposer } from '@/components/community/ForumComposer';
 import { ForumPostCard } from '@/components/community/ForumPostCard';
+import { FAMILY_SITE_NAME } from '@/lib/family-brand';
 import { communityFetch, CommunityErrorNotice, CommunityLoading, CommunityPagination, useCommunityFamily } from '@/components/community/shared';
 import { CommunityPage, ForumPostView } from '@/types/community';
 
@@ -16,7 +17,7 @@ export default function ForumPage() {
   if (family.isLoading) return <CommunityLoading />;
   if (family.error) return <div className="mx-auto max-w-3xl p-8"><CommunityErrorNotice message={family.error.message} /><Button className="mt-4" onClick={family.retry}>Try again</Button></div>;
   if (!family.familyId) return <p className="p-8 text-center text-[#66574f]">The forum will be available once a family has been created.</p>;
-  return <FamilyForum familyId={family.familyId} familyName={family.familyName} />;
+  return <FamilyForum familyId={family.familyId} familyName={FAMILY_SITE_NAME} />;
 }
 
 function FamilyForum({ familyId, familyName }: { familyId: string; familyName: string }) {

@@ -276,12 +276,12 @@ export function FamilyGallerySection({ rootPersonId, compact }: FamilyGallerySec
 
       <div className="relative mb-4 flex flex-col gap-3 sm:mb-5 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
-          <h2 className="flex items-center gap-2 font-serif text-lg font-semibold text-slate-900 sm:text-2xl">
+          {compact && <h2 className="flex items-center gap-2 font-serif text-lg font-semibold text-slate-900 sm:text-2xl">
             <Images className="h-5 w-5 shrink-0 text-maroon-600 sm:h-6 sm:w-6" />
             Family gallery
-          </h2>
+          </h2>}
           <p className="mt-0.5 text-xs text-slate-600 sm:mt-1 sm:text-sm">
-            Authentic photos shared by family members. Sign in to add your own.
+            {isAuthenticated ? 'Share family photos and add a caption.' : 'Sign in to share your own family photos.'}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">

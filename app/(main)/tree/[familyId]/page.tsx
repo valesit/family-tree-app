@@ -1,5 +1,8 @@
 'use client';
 
+import { FamilyConnections } from '@/components/tree/FamilyConnections';
+import { useTreeVisit, profileFromTree } from '@/components/tree/useTreeVisit';
+
 import { useState, useCallback } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import { useSession } from 'next-auth/react';
@@ -150,6 +153,12 @@ export default function FamilyViewPage() {
       console.error('Error fetching person:', error);
     }
   };
+  useTreeVisit(data?.data?.tree, treeDisplayMode, isModalOpen ? selectedPerson?.id : undefined,
+    view => setTreeDisplayMode(view === 'classic' ? 'classic' : 'explorer'), openPersonDetails);
+  const connections = selectedPerson && data?.data?.tree && <>
+    <FamilyConnections key={selectedPerson.id} tree={data.data.tree} personId={selectedPerson.id} onVisit={openPersonDetails} />
+    <button className="min-h-11 text-sm font-semibold text-[#14564f]" onClick={() => router.push(profileFromTree(selectedPerson.id))}>View Full Profile</button>
+  </>;
   const handleNodeClick = (node: TreeNode) => { void openPersonDetails(node.id); };
 
   const handleAddChild = (parentId: string) => {
@@ -327,14 +336,14 @@ export default function FamilyViewPage() {
         {/* Person Modal */}
         <Modal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} size="lg">
           {selectedPerson && (
-            <PersonCard
+            <>{connections}<PersonCard
               person={selectedPerson}
               showActions={isAuthenticated}
               onEdit={isAuthenticated ? () => {
                 setIsModalOpen(false);
                 router.push(`/person/${selectedPerson.id}/edit`);
               } : undefined}
-            />
+            /></>
           )}
         </Modal>
       </main>
@@ -484,14 +493,14 @@ export default function FamilyViewPage() {
       <Modal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} size="lg">
         {selectedPerson && (
           <div>
-            <PersonCard
+            <>{connections}<PersonCard
               person={selectedPerson}
               showActions={isAuthenticated}
               onEdit={isAuthenticated ? () => {
                 setIsModalOpen(false);
                 router.push(`/person/${selectedPerson.id}/edit`);
               } : undefined}
-            />
+            /></>
             {!isAuthenticated && (
               <div className="mt-4 p-4 bg-amber-50 border border-amber-200 rounded-xl">
                 <div className="flex items-center gap-3">

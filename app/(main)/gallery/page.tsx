@@ -22,9 +22,6 @@ export default function GalleryPage() {
           <h1 className="font-serif text-3xl font-medium tracking-tight text-[#332720] sm:text-4xl">
             Family gallery
           </h1>
-          <p className="mt-2 max-w-xl text-sm leading-7 text-[#66574f]">
-            Authentic photos shared by family members. Sign in to add your own with a caption.
-          </p>
         </div>
         <Link
           href="/"

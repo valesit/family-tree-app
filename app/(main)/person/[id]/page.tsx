@@ -2,14 +2,17 @@
 
 import { use, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { FamilyConnections } from '@/components/tree/FamilyConnections';
+import { indexFamilyTree } from '@/components/tree/family-branches';
+import { treeReturnLink } from '@/components/tree/useTreeVisit';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import useSWR from 'swr';
 import { format } from 'date-fns';
 import { Avatar, Button, Card } from '@/components/ui';
 import { PersonManagement } from '@/components/person/PersonManagement';
 import { PersonPhotos } from '@/components/person/PersonPhotos';
-import { PersonWithRelations, SessionUser } from '@/types';
+import { PersonWithRelations, SessionUser, TreeNode } from '@/types';
 import {
   AlertCircle,
   ArrowLeft,
@@ -103,6 +106,20 @@ export default function PersonDetailPage({ params }: PageProps) {
   });
 
   const person = data?.data;
+  const [copyStatus, setCopyStatus] = useState('');
+  const copyProfile = async () => {
+    try {
+      await navigator.clipboard.writeText(location.origin + '/person/' + encodeURIComponent(id));
+      setCopyStatus('Link copied');
+    } catch {
+      setCopyStatus('Copy the address from your browser');
+    }
+  };
+  const backTo = treeReturnLink(useSearchParams().get('fromTree'));
+  const { data: family } = useSWR<{data?: {tree?: TreeNode}}>(person ? '/api/tree?rootId=' + encodeURIComponent(id) : null, fetcher, { revalidateOnFocus: false });
+  const tree = family?.data?.tree;
+  const index = useMemo(() => tree ? indexFamilyTree(tree) : null, [tree]);
+  const previous = index?.people.get(new URLSearchParams(backTo.split('?')[1]).get('person') ?? '');
   const isOwnProfile = !!person?.userId && person.userId === user?.id;
 
   const parents = useMemo(
@@ -197,9 +214,9 @@ export default function PersonDetailPage({ params }: PageProps) {
   return (
     <div className="min-h-screen bg-[#fbf9f5] py-8 sm:py-10">
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
-        <Link href="/tree" className="mb-5 inline-flex items-center gap-2 text-sm text-[#74645b] hover:text-[#5f2521]">
+        <Link href={backTo} className="mb-5 inline-flex items-center gap-2 text-sm text-[#74645b] hover:text-[#5f2521]">
           <ArrowLeft className="h-4 w-4" />
-          Back to family tree
+          {previous ? 'Back to ' + previous.name : 'Back to family tree'}
         </Link>
 
         <Card className="overflow-hidden border-[#dfd2c6] bg-[#fffdf9]" padding="none">
@@ -249,6 +266,21 @@ export default function PersonDetailPage({ params }: PageProps) {
             </div>
           </div>
 
+          <section className="border-y border-[#d6e5de] bg-white p-4">
+            <div className="mb-2 flex flex-wrap items-center justify-between">
+              <h2 className="font-serif text-xl font-semibold text-[#382a24]">Relationships</h2>
+              <button type="button" className="min-h-11 text-sm font-semibold text-[#14564f]" onClick={copyProfile}>
+                <LinkIcon className="mr-1 inline h-4 w-4" />Copy profile link
+              </button>
+              {copyStatus && <span role="status" className="w-full text-sm">{copyStatus}</span>}
+            </div>
+            {tree && index?.people.has(id) ? <FamilyConnections key={id} tree={tree} personId={id}
+              onVisit={other => router.push('/person/' + encodeURIComponent(other) + '?fromTree=' + encodeURIComponent(backTo))} /> : <>
+            <RelationshipCard title="Parents" icon={<Users className="h-4 w-4" />} people={parents} />
+            <RelationshipCard title="Spouse(s)" icon={<Heart className="h-4 w-4" />} people={spouses} />
+            <RelationshipCard title={`Children${children.length ? ` (${children.length})` : ''}`} icon={<Users className="h-4 w-4" />} people={children} />
+            </>}
+          </section>
           <div className="grid sm:grid-cols-2 lg:grid-cols-4">
             <ProfileFact icon={<CalendarDays className="h-4 w-4" />} label="Birthday" value={person.birthDate ? format(new Date(person.birthDate), 'MMMM d') : 'Not recorded'} detail={person.birthDate ? new Date(person.birthDate).getFullYear().toString() : undefined} />
             <ProfileFact icon={<MapPin className="h-4 w-4" />} label="Birthplace" value={person.birthPlace || 'Not recorded'} />
@@ -377,9 +409,6 @@ export default function PersonDetailPage({ params }: PageProps) {
               </Card>
             )}
 
-            <RelationshipCard title="Parents" icon={<Users className="h-4 w-4" />} people={parents} />
-            <RelationshipCard title="Spouse(s)" icon={<Heart className="h-4 w-4" />} people={spouses} />
-            <RelationshipCard title={`Children${children.length ? ` (${children.length})` : ''}`} icon={<Users className="h-4 w-4" />} people={children} />
           </aside>
         </div>
       </div>

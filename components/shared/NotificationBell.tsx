@@ -1,11 +1,10 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import useSWR from 'swr';
-import { Bell, Check, CheckCheck, Loader2 } from 'lucide-react';
-import { Card, Badge } from '@/components/ui';
+import { Bell, CheckCheck } from 'lucide-react';
 import { Notification } from '@/types';
-import { format, formatDistanceToNow } from 'date-fns';
+import { formatDistanceToNow } from 'date-fns';
 import { clsx } from 'clsx';
 import Link from 'next/link';
 
@@ -29,16 +28,16 @@ const notificationLinks: Record<string, (data: { personId?: string; senderId?: s
   WELCOME: () => '/tree',
 };
 
-export function NotificationBell() {
+export function NotificationBell({ userId }: { userId?: string }) {
   const [isOpen, setIsOpen] = useState(false);
 
-  const { data, mutate } = useSWR<{
+  const { data, mutate, error, isLoading } = useSWR<{
     success: boolean;
     data: {
       notifications: Notification[];
       unreadCount: number;
     };
-  }>('/api/notifications?limit=10', fetcher, {
+  }>(userId ? ['/api/notifications?limit=10', userId] : null, ([url]) => fetcher(url), {
     refreshInterval: 30000, // Refresh every 30 seconds
   });
 
@@ -66,8 +65,9 @@ export function NotificationBell() {
   return (
     <div className="relative">
       <button
+        aria-label="Notifications" aria-expanded={isOpen}
         onClick={() => setIsOpen(!isOpen)}
-        className="relative p-2 text-slate-500 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors"
+        className="relative grid h-11 w-11 place-items-center text-slate-500 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors"
       >
         <Bell className="w-5 h-5" />
         {unreadCount > 0 && (
@@ -83,7 +83,7 @@ export function NotificationBell() {
             className="fixed inset-0 z-40"
             onClick={() => setIsOpen(false)}
           />
-          <div className="absolute right-0 mt-2 w-96 bg-white rounded-2xl shadow-2xl border border-slate-200 z-50 overflow-hidden">
+          <div className="fixed inset-x-3 top-16 sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-96 bg-white rounded-2xl shadow-2xl border border-slate-200 z-50 overflow-hidden">
             {/* Header */}
             <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100">
               <h3 className="font-semibold text-slate-900">Notifications</h3>
@@ -103,7 +103,7 @@ export function NotificationBell() {
               {notifications.length === 0 ? (
                 <div className="p-8 text-center text-slate-500">
                   <Bell className="w-10 h-10 mx-auto mb-3 text-slate-300" />
-                  <p className="text-sm">No notifications yet</p>
+                  <p className="text-sm">{isLoading ? 'Loading notifications…' : error || !data?.success ? 'Notifications unavailable' : 'No notifications yet'}</p>
                 </div>
               ) : (
                 <div className="divide-y divide-slate-100">
@@ -158,13 +158,12 @@ export function NotificationBell() {
 
             {/* Footer */}
             <div className="px-4 py-3 border-t border-slate-100 bg-slate-50">
-              <Link
-                href="/notifications"
+              <button type="button"
                 onClick={() => setIsOpen(false)}
                 className="text-sm text-maroon-600 hover:text-maroon-700 font-medium"
               >
-                View all notifications
-              </Link>
+                Close notifications
+              </button>
             </div>
           </div>
         </>

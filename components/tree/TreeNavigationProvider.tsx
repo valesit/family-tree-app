@@ -58,8 +58,9 @@ export function useTreeNavigation(root: string) {
   const cameras = context?.cameras ?? localCameras;
   const readCamera = useCallback((key: string) => cameras.get(root + ":" + key), [root, cameras]);
   const saveCamera = useCallback((key: string, camera: Camera) => { cameras.set(root + ":" + key, camera); if (cameras.size > 100) cameras.delete(cameras.keys().next().value!); }, [root, cameras]);
+  const restore = useCallback((snapshot: Snapshot) => update(() => ({ ...snapshot, history: [] })), [update]);
   const reset = useCallback(() => update(() => initial(root)), [root, update]);
-  return { available: Boolean(context), state, setPath, setHousehold, toggleAncestry, enterPerspective, back, reset, readCamera, saveCamera };
+  return { available: Boolean(context), state, restore, setPath, setHousehold, toggleAncestry, enterPerspective, back, reset, readCamera, saveCamera };
 }
 export type TreeNavigation = ReturnType<typeof useTreeNavigation>;
 
