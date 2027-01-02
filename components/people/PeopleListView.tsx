@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import { usePeopleFilters } from './PeopleFilters';
 import { Avatar } from '@/components/ui';
 import { ArrowUpDown, Search } from 'lucide-react';
 import { clsx } from 'clsx';
@@ -30,7 +31,8 @@ function formatLifespan(p: PersonFlat): string {
   return p.isLiving ? 'Living' : '—';
 }
 
-export function PeopleListView({ people, extras, onPersonClick }: PeopleListViewProps) {
+export function PeopleListView({ people: allPeople, extras, onPersonClick }: PeopleListViewProps) {
+  const { people, controls } = usePeopleFilters(allPeople);
   const [search, setSearch] = useState('');
   const [sortKey, setSortKey] = useState<SortKey>('name');
   const [sortDir, setSortDir] = useState<SortDir>('asc');
@@ -94,12 +96,13 @@ export function PeopleListView({ people, extras, onPersonClick }: PeopleListView
           />
         </div>
         <p className="text-xs text-slate-500">
-          Showing {filtered.length} of {people.length}
+          Showing {filtered.length} of {allPeople.length}
         </p>
       </div>
 
       {/* Table (desktop) / Cards (mobile) */}
-      <div className="min-h-0 flex-1 overflow-auto bg-slate-50 px-3 py-4 sm:px-6">
+      {controls}
+      <div data-tree-scroll="list" className="min-h-0 flex-1 overflow-auto bg-slate-50 px-3 py-4 sm:px-6">
         {/* Desktop table */}
         <table className="hidden w-full overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm sm:table">
           <thead className="bg-slate-50">

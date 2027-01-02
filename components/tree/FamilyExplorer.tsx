@@ -41,7 +41,7 @@ function ChildEntry({
   const total = getFamilyBranchGroups(index, person.id, person.id)?.totalChildren ?? 0;
 
   return (
-    <div className={
+    <div data-lineage-person={person.id} className={
       'flex min-w-0 items-center gap-2 rounded-xl border bg-white px-3 py-3 transition-colors ' +
       (primary ? 'border-[#a86262] bg-[#fffaf9]' : 'border-[#d4e5dd] hover:border-[#a8ccbb]')
     }>
@@ -267,7 +267,7 @@ export function FamilyExplorer({ tree, onPersonClick, onAddChild }: FamilyExplor
                   if (event.key === 'Enter' && results.length === 1 && !discovery.searchLoading) focusSearchResult(results[0].id);
                 }}
                 placeholder="Search family members..."
-                className="w-full min-w-0 bg-transparent text-sm text-[#183f38] outline-none placeholder:text-[#52615c]"
+                className="[&::-webkit-search-cancel-button]:hidden w-full min-w-0 bg-transparent text-sm text-[#183f38] outline-none placeholder:text-[#52615c]"
               />
               {query && (
                 <button
@@ -303,7 +303,7 @@ export function FamilyExplorer({ tree, onPersonClick, onAddChild }: FamilyExplor
                         <span className="block text-[11px] text-[#52615c]">
                           {searchDetails(person, searchIndex)}
                         </span>
-                        {ambiguousMatch(person, results, searchIndex) && <span className="block text-xs text-amber-800">Similar identifying details — review may be needed</span>}
+                        {ambiguousMatch(person, results, searchIndex) && <span className="block text-xs text-amber-800">Similar identifying details · Record #{person.id.slice(-6)}</span>}
                       </span>
                       <ChevronRight className="ml-auto h-4 w-4 shrink-0 text-[#14564f]" aria-hidden="true" />
                     </button>
@@ -327,11 +327,12 @@ export function FamilyExplorer({ tree, onPersonClick, onAddChild }: FamilyExplor
       </div>
 
       <style>{`@keyframes tree-branch-reveal { from { opacity: 0; transform: translateY(8px) } to { opacity: 1; transform: translateY(0) } } @keyframes tree-ancestry-reveal { from { opacity: 0; transform: translateY(10px) } to { opacity: 1; transform: translateY(0) } }`}</style>
-      <div ref={contentRef} className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden bg-[#fbfcfb] px-4 py-6 sm:px-7 sm:py-8">
+      <div data-tree-scroll="explorer" ref={contentRef} className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden bg-[#fbfcfb] px-4 py-6 sm:px-7 sm:py-8">
         <div key={currentId} className="mx-auto w-full max-w-[1360px] motion-safe:animate-[tree-branch-reveal_250ms_ease-out]">
           <div className="mb-6 flex flex-col items-center">
             <button
               type="button"
+              data-lineage-person={anchor.id}
               onClick={() => onPersonClick(anchor.id)}
               className="flex min-h-[76px] items-center gap-3 rounded-xl border border-[#c7dcd1] bg-white px-5 py-3 text-left transition-colors hover:border-[#14635b] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#14635b]"
             >
@@ -374,6 +375,7 @@ export function FamilyExplorer({ tree, onPersonClick, onAddChild }: FamilyExplor
                       type="button"
                       onClick={() => onPersonClick(unit.spouse.id)}
                       className="flex min-h-12 w-full items-center gap-2 rounded-lg text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#14635b]"
+                      data-lineage-person={unit.spouse.id}
                       aria-label={'View ' + unit.spouse.name + "'s profile"}
                     >
                       <Avatar src={unit.spouse.profileImage} name={unit.spouse.name} size="sm" />

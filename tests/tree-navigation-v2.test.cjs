@@ -50,3 +50,42 @@ test('large/deep tree graph resolves any generation without recursive stack over
   assert.equal(graph.scope(['0']).size,count);
   assert.ok(graph.branch(['0']).size < 10,'initial branch does not include every descendant');
 });
+
+const utils = load('lib/tree-utils.ts');
+const { familyConnections } = load('lib/kinship.ts', { './tree-utils': utils });
+test('explicit parents distinguish full and half siblings and cousins across households', () => {
+  const root = {...person('root'), gender:'MALE', spouses:[person('one'),person('two'),person('three')]};
+  root.children = [2,8,4].flatMap((count,i) => Array.from({length:count}, (_,j) => {
+    const id = i + '-' + j;
+    return {...person(id,id,['root',root.spouses[i].id]),children:[{...person('g'+id,id,[id]),gender:'FEMALE'}]};
+  }));
+  const graph = familyConnections(branches.indexFamilyTree(root).people);
+  assert.equal(graph.compare('0-0','0-1').label,'full sibling');
+  assert.equal(graph.compare('0-0','1-0').label,'half-sibling');
+  assert.equal(graph.compare('g0-0','g0-1').label,'first cousin');
+  const link = graph.compare('g0-0','g1-0');
+  assert.equal(link.label,'half first cousin');
+  assert.equal(link.path.join(','),'g0-0,0-0,root,1-0,g1-0');
+  assert.equal(link.steps.join(','),'parent,parent,child,child');
+  assert.equal(graph.compare('root','g1-0').label,'grandfather');
+  assert.equal(graph.compare('g1-0','root').label,'granddaughter');
+  const rows = utils.flattenTree(root);
+  assert.equal(rows.find(p => p.id === '0-0').siblingGroups.join(','),'1 full sibling,12 half-siblings');
+  assert.equal(rows.find(p => p.id === 'g2-0').household, 'Household 3');
+});
+test('unknown second parents and stepchildren do not create inferred biological links', () => {
+  const root = {...person('root'), spouses:[person('partner'),{...person('former'),divorceDate:'2020-01-01'}],
+    children:[person('a','A',['root']),person('b','B',['root']),person('step','Step',['partner'])]};
+  const graph = familyConnections(branches.indexFamilyTree(root).people);
+  assert.equal(graph.compare('a','b').label,'sibling through root');
+  assert.equal(graph.siblings('a')[0].kind,'shared parent');
+  assert.equal(graph.compare('root','step').label,'connected by marriage');
+  assert.equal(graph.compare('former','root').label,'former partner');
+  assert.equal(graph.compare('root','missing'),null);
+});
+test('malformed cyclic parent links terminate and do not join disconnected branches', () => {
+  const records = [person('a','A',['b']),person('b','B',['a']),person('alone')];
+  const graph = familyConnections(new Map(records.map(p => [p.id,p])));
+  assert.equal(graph.compare('a','alone'),null);
+  assert.equal(graph.compare('a','a').label,'same person');
+});

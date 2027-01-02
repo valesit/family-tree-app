@@ -1,5 +1,6 @@
 'use client';
 
+import { NotificationBell } from './NotificationBell';
 import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -9,7 +10,6 @@ import {
   TreePine,
   TreeDeciduous,
   MessageSquare,
-  Bell,
   Settings,
   LogOut,
   Menu,
@@ -124,13 +124,7 @@ export function Navbar() {
                   Add Person
                 </Link>
 
-                <button
-                  className="relative grid h-11 w-11 place-items-center rounded-lg text-[#65554d] transition hover:bg-[#f5efe9] hover:text-[#3e3029] focus-visible:outline focus-visible:outline-2 focus-visible:outline-maroon-500"
-                  aria-label="Notifications"
-                >
-                  <Bell className="h-5 w-5" />
-                  <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-maroon-500 ring-2 ring-[#fffdf9]" />
-                </button>
+                <NotificationBell userId={user?.id} />
 
                 <div className="relative">
                   <button
@@ -162,7 +156,7 @@ export function Navbar() {
                           onClick={() => setIsProfileOpen(false)}
                         >
                           <Settings className="h-4 w-4" />
-                          <span>Settings</span>
+                          <span>My profile &amp; settings</span>
                         </Link>
                         {user?.role === 'ADMIN' && (
                           <Link

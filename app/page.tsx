@@ -33,9 +33,8 @@ import {
 
 import { FamilyTree } from '@/components/tree';
 import { FamilyExplorer } from '@/components/tree/FamilyExplorer';
-import { CanonicalRootPrompt } from '@/components/tree/CanonicalRootPrompt';
+import { FamilyConnections } from '@/components/tree/FamilyConnections';
 import { FamilyGallerySection } from '@/components/gallery';
-import { PageScrollNav } from '@/components/shared';
 import { Navbar } from '@/components/shared/navbar';
 import { PeopleDirectoryView, PeopleListView, type PersonExtras } from '@/components/people';
 import { flattenTree } from '@/lib/tree-utils';
@@ -382,7 +381,6 @@ export default function HomePage() {
         </section>
 
         <div className="mx-auto max-w-[1600px] px-4 pt-4 sm:px-6 lg:px-8">
-          <CanonicalRootPrompt />
         </div>
 
         <section id="family-tree" className="scroll-mt-20 mx-auto max-w-[1600px] px-3 py-5 sm:px-6 lg:px-8 lg:py-7">
@@ -473,7 +471,7 @@ export default function HomePage() {
             </div>
 
             <aside className={clsx('hidden', !(activeView === 'tree' && treeDisplayMode === 'explorer') && 'xl:block')}>
-              <ProfilePanel
+              <ProfilePanel tree={tree}
                 person={selectedPerson}
                 loading={selectedPersonLoading}
                 rootPersonId={primaryId ?? null}
@@ -545,7 +543,6 @@ export default function HomePage() {
         </footer>
       </main>
 
-      <PageScrollNav />
 
       {profileOpenMobile && selectedPerson && (
         <div className={clsx('fixed inset-0 z-[100]', !(activeView === 'tree' && treeDisplayMode === 'explorer') && 'xl:hidden')}>
@@ -554,7 +551,7 @@ export default function HomePage() {
             <button type="button" onClick={() => setProfileOpenMobile(false)} className="absolute right-4 top-4 z-10 grid h-8 w-8 place-items-center rounded-full border border-[#e4d8ce] bg-[#fffdf9] text-[#6f5f56]" aria-label="Close">
               <X className="h-4 w-4" />
             </button>
-            <ProfilePanel
+            <ProfilePanel tree={tree}
               person={selectedPerson}
               loading={selectedPersonLoading}
               rootPersonId={primaryId ?? null}
@@ -604,6 +601,7 @@ function ViewTab({ active, onClick, icon, label, disabled }: { active: boolean; 
 type DetailTab = 'overview' | 'events' | 'stories' | 'photos';
 
 function ProfilePanel({
+  tree,
   person,
   loading,
   rootPersonId,
@@ -613,6 +611,7 @@ function ProfilePanel({
   onClose,
   embedded = false,
 }: {
+  tree?: TreeNode | null;
   person: PersonWithRelations | null;
   loading: boolean;
   rootPersonId: string | null;
@@ -699,6 +698,7 @@ function ProfilePanel({
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto bg-[#fffaf5] px-6 py-5">
+          {tree && activeTab === 'overview' && <div className="mb-4"><FamilyConnections key={person.id} tree={tree} personId={person.id} onVisit={onSelectRelative} compareOnly /></div>}
           {activeTab === 'overview' && (
             <>
               <section>

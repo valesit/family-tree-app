@@ -391,7 +391,16 @@ export type PersonFlat = {
   spouseNames: string[];
   childCount: number;
   siblingCount: number;
+  siblingGroups?: string[];
+  household?: string;
 };
+
+export function siblingKind(a: string[], b: string[]) {
+  const shared = a.filter(id => b.includes(id));
+  if (!shared.length) return null;
+  if (a.length !== 2 || b.length !== 2) return 'shared parent';
+  return shared.length === 2 ? 'full sibling' : 'half-sibling';
+}
 
 /**
  * Walk a built TreeNode and produce a deduped, flat list of people enriched
@@ -500,7 +509,9 @@ export function flattenTree(tree: TreeNode | null): PersonFlat[] {
     }
   };
 
-  const walk = (n: TreeNode, generation: number, parentIds: string[]) => {
+  const households = new Map<string, string>();
+  const walk = (n: TreeNode, generation: number, parentIds: string[], household?: string) => {
+    if (household) households.set(n.id, household);
     const me = ensure(n, generation, parentIds, parentIds);
 
     const allSpouses = [
@@ -512,6 +523,8 @@ export function flattenTree(tree: TreeNode | null): PersonFlat[] {
 
     for (const s of allSpouses) {
       const spouseRec = ensure(s, generation, [], []);
+      if (n.id === tree.id) households.set(s.id, 'Household ' + (allSpouses.indexOf(s) + 1));
+      else if (household) households.set(s.id, household);
       if (!me.spouseIds.includes(s.id)) me.spouseIds.push(s.id);
       if (!spouseRec.spouseIds.includes(n.id)) spouseRec.spouseIds.push(n.id);
     }
@@ -532,7 +545,9 @@ export function flattenTree(tree: TreeNode | null): PersonFlat[] {
         const parent = byId.get(parentId);
         if (parent && !parent.childIds.includes(c.id)) parent.childIds.push(c.id);
       }
-      walk(c, generation + 1, childParents);
+      const partner = allSpouses.findIndex(spouse => childParents.includes(spouse.id));
+      const branch = n.id === tree.id && partner >= 0 ? 'Household ' + (partner + 1) : household;
+      walk(c, generation + 1, childParents, branch);
     }
   };
 
@@ -559,6 +574,13 @@ export function flattenTree(tree: TreeNode | null): PersonFlat[] {
         if (id !== rec.id) siblingSet.add(id);
       }
     }
+    const counts = { 'full sibling': 0, 'half-sibling': 0, 'shared parent': 0 };
+    for (const sibling of siblingSet) {
+      const kind = siblingKind(rec.parentIds, byId.get(sibling)?.parentIds ?? []);
+      if (kind) counts[kind]++;
+    }
+    const siblingGroups = Object.entries(counts).filter(([,count]) => count).map(([kind,count]) =>
+      kind === 'shared parent' ? count + ' with one recorded parent in common' : count + ' ' + kind + (count === 1 ? '' : 's'));
     const parentNames = rec.parentIds
       .map((id) => byId.get(id))
       .filter((p): p is Indexed => !!p)
@@ -584,6 +606,8 @@ export function flattenTree(tree: TreeNode | null): PersonFlat[] {
       spouseNames,
       childCount: rec.childIds.length,
       siblingCount: siblingSet.size,
+      siblingGroups,
+      household: households.get(rec.id),
     });
   }
 
@@ -621,7 +645,8 @@ export function buildRelationLines(p: PersonFlat): string[] {
       `${parentWord} of ${p.childCount} ${p.childCount === 1 ? 'child' : 'children'}`
     );
   }
-  if (p.siblingCount > 0) {
+  if (p.siblingGroups?.length) lines.push(p.siblingGroups.join(' · '));
+  else if (p.siblingCount > 0) {
     lines.push(
       `${p.siblingCount} ${p.siblingCount === 1 ? 'sibling' : 'siblings'}`
     );

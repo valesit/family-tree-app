@@ -107,3 +107,18 @@ test('Classic starts oversized households at the top without shrinking names exc
   assert.ok(scale >= 0.85);
   assert.equal(y + box.y * scale, 8);
 });
+
+test('diagram keeps an expanded card in view and reserves tiny zoom for overview', () => {
+  const { centerDiagramPerson, diagramOverview } = moduleRef.exports;
+  const fit = diagramOverview({width:390,height:420,contentWidth:5000,contentHeight:900});
+  assert.ok(fit.x >= 0 && fit.scale*5000 <= 390);
+  const camera = centerDiagramPerson(390,420,{x:3500,y:650,width:232,height:126},fit.scale);
+  assert.ok(camera.scale*15 >= 14);
+  assert.equal(Math.round(camera.x+3616*camera.scale),195);
+  assert.equal(Math.round(camera.y+713*camera.scale),168);
+});
+
+test('selecting a spouse opens the branch containing their card', () => {
+  const tree = {id:'root', children:[{id:'child', spouses:[{id:'partner'}]}]};
+  assert.equal(moduleRef.exports.diagramPathTo(tree,'partner').join(','),'root,child,partner');
+});

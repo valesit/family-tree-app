@@ -123,3 +123,44 @@ export function classicHouseholdView(view: TreeViewport, box: TreeBounds): TreeT
     scale,
   };
 }
+
+// A full overview may be tiny. Normal interactions keep 15px names at 14px or larger.
+export const DIAGRAM_MIN_SCALE = 0.94;
+export function centerDiagramPerson(width: number, height: number, card: TreeBounds, zoom = 1): TreeTransform {
+  const scale = clampTreeScale(Math.max(zoom, DIAGRAM_MIN_SCALE));
+  return {
+    scale,
+    x: width / 2 - (card.x + card.width / 2) * scale,
+    y: height * 0.4 - (card.y + card.height / 2) * scale,
+  };
+}
+
+export function diagramOverview({width, height, contentWidth, contentHeight}: TreeViewport): TreeTransform {
+  const scale = Math.min(1, Math.max(1,width - 24) / contentWidth, Math.max(1,height - 24) / contentHeight);
+  return { scale, x: (width - contentWidth * scale)/2, y: (height - contentHeight * scale)/2 };
+}
+
+// Resolve the cards that must be expanded to reveal a person, including spouses
+// and separate branches. This is a display path, never a kinship inference.
+export function diagramPathTo(root: TreeNode, id: string): string[] {
+  const previous = new Map<string,string>();
+  const queue = [root, ...(root.disconnectedBranches ?? [])];
+  for (const branch of queue) previous.set(branch.id, '');
+  for (let i = 0; i < queue.length; i++) {
+    const node = queue[i];
+    if (node.id === id) {
+      const path = [];
+      for (let at = id; at; at = previous.get(at) ?? '') path.push(at);
+      return path.reverse();
+    }
+    for (const next of [
+      ...(node.children ?? []), ...(node.spouses ?? (node.spouse ? [node.spouse] : [])),
+      ...(node.parents ?? []), ...(node.collateralChildren ?? []),
+    ]) {
+      if (previous.has(next.id)) continue;
+      previous.set(next.id, node.id);
+      queue.push(next);
+    }
+  }
+  return [id];
+}

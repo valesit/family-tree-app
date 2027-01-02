@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import { usePeopleFilters } from './PeopleFilters';
 import { Avatar } from '@/components/ui';
 import { Search, MapPin, Briefcase } from 'lucide-react';
 import { clsx } from 'clsx';
@@ -21,7 +22,7 @@ function formatLifespan(p: PersonFlat): string {
   if (p.birthYear && p.isLiving) return `b. ${p.birthYear}`;
   if (p.birthYear) return `${p.birthYear}`;
   if (p.deathYear) return `d. ${p.deathYear}`;
-  return p.isLiving ? 'Living' : '';
+  return '';
 }
 
 function ordinal(n: number): string {
@@ -30,7 +31,8 @@ function ordinal(n: number): string {
   return n + (s[(v - 20) % 10] || s[v] || s[0]);
 }
 
-export function PeopleDirectoryView({ people, extras, onPersonClick }: PeopleDirectoryViewProps) {
+export function PeopleDirectoryView({ people: allPeople, extras, onPersonClick }: PeopleDirectoryViewProps) {
+  const { people, controls } = usePeopleFilters(allPeople);
   const [search, setSearch] = useState('');
   const [groupBy, setGroupBy] = useState<GroupBy>('surname');
 
@@ -84,7 +86,7 @@ export function PeopleDirectoryView({ people, extras, onPersonClick }: PeopleDir
       );
     });
     for (const p of sortable) {
-      const key = `${ordinal(p.generation + 1)} generation`;
+      const key = p.generation < 0 ? -p.generation + " above root" : `${ordinal(p.generation + 1)} generation`;
       const list = map.get(key) ?? [];
       list.push(p);
       map.set(key, list);
@@ -126,7 +128,8 @@ export function PeopleDirectoryView({ people, extras, onPersonClick }: PeopleDir
         </div>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-auto bg-slate-50 px-3 py-4 sm:px-6">
+      {controls}
+      <div data-tree-scroll="directory" className="min-h-0 flex-1 overflow-auto bg-slate-50 px-3 py-4 sm:px-6">
         {groups.length === 0 && (
           <p className="rounded-xl border border-slate-200 bg-white p-6 text-center text-sm text-slate-500">
             No people match that search.

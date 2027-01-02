@@ -9,7 +9,10 @@ import { SpouseAncestryPanel } from '@/components/tree/SpouseAncestryPanel';
 import { FamilyBranchesView } from '@/components/tree/FamilyBranchesView';
 import { FamilyExplorer } from '@/components/tree/FamilyExplorer';
 import type { AncestryDisplayMode } from '@/components/tree/spouse-ancestry';
-import { CanonicalRootPrompt } from '@/components/tree/CanonicalRootPrompt';
+import { FamilyConnections } from '@/components/tree/FamilyConnections';
+import { useTreeVisit, profileFromTree, type VisitView } from '@/components/tree/useTreeVisit';
+import { useTreeNavigation } from '@/components/tree/TreeNavigationProvider';
+import { findFamilyLinePath } from '@/components/tree/family-branches';
 import { TreeArchiveRestore } from '@/components/tree/TreeArchiveRestore';
 import { ExportTreeDialog } from '@/components/tree/ExportTreeDialog';
 import { Modal, Button, Avatar } from '@/components/ui';
@@ -181,7 +184,9 @@ export default function TreePage() {
       userFamiliesData.data.defaultFamilyId
     ) {
       setHasRedirected(true);
-      router.replace(`/tree?rootId=${userFamiliesData.data.defaultFamilyId}`);
+      const query = new URLSearchParams(location.search);
+      query.set('rootId', userFamiliesData.data.defaultFamilyId);
+      router.replace('/tree?' + query);
     }
   }, [isAuthenticated, rootIdParam, hasRedirected, userFamiliesData, router]);
 
@@ -227,11 +232,15 @@ export default function TreePage() {
     data: { items: PersonWithImage[] };
   }>(shouldLoadExtras ? '/api/persons?limit=500' : null, fetcher, { revalidateOnFocus: false });
 
-  const openPersonModal = useCallback(async (personId: string) => {
+  const request = useRef(0);
+  const [trail, setTrail] = useState<PersonWithRelations[]>([]);
+  const openPersonModal = useCallback(async (personId: string, history: PersonWithRelations[] = []) => {
+    const token = ++request.current;
     try {
       const response = await fetch(`/api/persons/${personId}`);
       const result = await response.json();
-      if (result.success) {
+      if (result.success && request.current === token) {
+        setTrail(history);
         setSelectedPerson(result.data);
         setIsModalOpen(true);
       }
@@ -326,6 +335,33 @@ export default function TreePage() {
     stats: null, 
     foundingAncestor: null 
   };
+
+  const diagram = treeDisplayMode === 'classic' && ancestryMode === 'all';
+  const view: VisitView = activeView !== 'tree' ? activeView : diagram ? 'diagram' : treeDisplayMode;
+  const navigation = useTreeNavigation(tree?.id ?? '');
+  const index = useTreeVisit(status === 'loading' ? null : tree, view, isModalOpen ? selectedPerson?.id : undefined, next => {
+    if (next === 'directory' || next === 'list') {
+      if (isAuthenticated) setActiveView(next);
+    } else {
+      setTreeDisplayMode(next === 'explorer' ? 'explorer' : 'classic');
+      setAncestryMode(next === 'diagram' ? 'all' : 'primary');
+    }
+  }, openPersonModal);
+  const [trace, setTrace] = useState<string[]>();
+  const [traceTarget, setTraceTarget] = useState<string>();
+  const original = useRef(navigation.state);
+  function follow(id: string) {
+    if (!tree || !index) return;
+    setTraceTarget(id);
+    if (!diagram) navigation.setPath(findFamilyLinePath(index, tree.id, id) ?? [id]);
+  }
+  function showTrace(path: string[]) {
+    if (!trace) original.current = navigation.state;
+    setTrace(path);
+    setIsModalOpen(false);
+    setActiveView('tree');
+    follow(path[0]);
+  }
 
   const monthIndex = new Date().getMonth();
   const monthName = new Date().toLocaleString(undefined, { month: 'long' });
@@ -473,7 +509,6 @@ export default function TreePage() {
 
       {/* Admin-only prompt to pick the canonical root. Silent for non-admins,
           guests, and dismissed sessions — see the component for gating. */}
-      <CanonicalRootPrompt />
 
       {/* Main content: tree is primary (left on lg+, first on mobile); overview is collapsible on small screens. */}
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden lg:flex-row lg:overflow-hidden">
@@ -626,12 +661,28 @@ export default function TreePage() {
             </div>
           )}
 
+          {trace && activeView === 'tree' && <nav aria-label="Relationship path" className="flex shrink-0 border-b border-amber-200 bg-amber-50 px-2 text-sm">
+            <style>{trace.filter(id => /^[\w-]+$/.test(id)).map(id =>
+              '[data-lineage-person="' + id + '"]{outline:3px solid #b25c0a;outline-offset:2px;border-radius:12px}'
+            ).join('')}</style>
+            <div className="flex flex-1 overflow-x-auto">
+              {trace.map((id, i) => <button key={id} aria-current={traceTarget === id ? 'step' : undefined}
+                className={clsx("min-h-11 shrink-0 px-2", traceTarget === id && "bg-[#e7f3ef] font-bold text-[#14564f]")}
+                onClick={() => follow(id)}>{i > 0 && '› '}{index?.people.get(id)?.name}</button>)}
+            </div>
+            <button className="min-h-11 px-2 font-bold text-[#14564f]" onClick={() => {
+              navigation.restore(original.current);
+              setTrace(undefined);
+              setTraceTarget(undefined);
+            }}>Clear path</button>
+          </nav>}
+
           {/* The approved family-branches presentation is the default tree.
               Classic pan-and-zoom remains available without changing relationships. */}
           <div
             ref={liveCanvasRef}
             className={clsx(
-              'relative min-h-[min(70dvh,640px)] flex-1 lg:min-h-0',
+              diagram ? 'relative min-h-[360px] flex-1 lg:min-h-0' : 'relative min-h-[min(70dvh,640px)] flex-1 lg:min-h-0',
               activeView !== 'tree' && 'hidden'
             )}
           >
@@ -653,6 +704,8 @@ export default function TreePage() {
                 onAddParent={handleAddParent}
                 onViewBirthFamily={handleViewBirthFamily}
                 ancestryMode={ancestryMode}
+                trace={trace}
+                traceTarget={traceTarget}
                 onOpenSpouseAncestry={openSpouseAncestry}
                 onExploreFamilyBranches={openFamilyBranches}
               />
@@ -985,7 +1038,7 @@ export default function TreePage() {
                 <X className="w-5 h-5" aria-hidden />
               </button>
               
-              <div className={`h-32 bg-gradient-to-r ${
+              <div className={`h-16 sm:h-24 bg-gradient-to-r ${
                 selectedPerson.gender === 'MALE' 
                   ? 'from-sky-400 to-blue-500' 
                   : selectedPerson.gender === 'FEMALE'
@@ -1046,6 +1099,15 @@ export default function TreePage() {
                 </div>
               </div>
 
+              {trail.length > 0 && <button className="min-h-11 text-sm font-semibold text-[#14564f]" onClick={() =>
+                void openPersonModal(trail.at(-1)!.id, trail.slice(0, -1))}>← Back to {trail.at(-1)?.firstName}</button>}
+              {tree && <FamilyConnections key={selectedPerson.id} personId={selectedPerson.id} tree={tree}
+                onVisit={id => void openPersonModal(id, [...trail, selectedPerson])} onTrace={showTrace} />}
+              <button onClick={() => router.push(profileFromTree(selectedPerson.id))}
+                className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border-2 border-slate-200 bg-white px-4 py-3 font-medium text-slate-700">
+                <Users className="h-4 w-4" />View Full Profile
+              </button>
+
               {/* Biography */}
               {selectedPerson.biography && (
                 <div className="mt-4 p-4 bg-slate-50 rounded-xl">
@@ -1054,6 +1116,8 @@ export default function TreePage() {
                 </div>
               )}
 
+              <details key={selectedPerson.id} className="mt-4 border-t border-slate-200">
+              <summary className="cursor-pointer py-3 font-semibold text-[#14564f]">Manage</summary>
               {/* Notable info if applicable */}
               {selectedPerson.isNotable ? (
                 <div className="mt-4 p-4 bg-amber-50 rounded-xl border border-amber-200">
@@ -1127,18 +1191,6 @@ export default function TreePage() {
                   </button>
                 </div>
                 
-                {/* View profile button */}
-                <button
-                  onClick={() => {
-                    setIsModalOpen(false);
-                    router.push(`/person/${selectedPerson.id}`);
-                  }}
-                  className="w-full mt-3 flex items-center justify-center gap-2 px-4 py-3 bg-white border-2 border-slate-200 text-slate-700 rounded-xl hover:border-slate-300 hover:bg-slate-50 transition-colors"
-                >
-                  <Users className="w-4 h-4" />
-                  <span className="font-medium">View Full Profile</span>
-                </button>
-
                 {isAuthenticated && (
                   <div className="flex gap-3 mt-3">
                     <button
@@ -1162,6 +1214,7 @@ export default function TreePage() {
                   </div>
                 )}
               </div>
+              </details>
 
             {!isAuthenticated && (
               <div className="mt-4 p-4 bg-amber-50 border border-amber-200 rounded-xl">
